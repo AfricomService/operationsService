@@ -9,5 +9,7 @@ public enum StatutWO {
     VerificationWO,
     ValidationTechnique,
     ValidationRessources,
+    Facturation,
     Fin,
+    Annule,
 }

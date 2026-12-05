@@ -28,9 +28,16 @@ public class WoArticlesService {
 
     private final WoArticlesMapper woArticlesMapper;
 
-    public WoArticlesService(WoArticlesRepository woArticlesRepository, WoArticlesMapper woArticlesMapper) {
+    private final WorkOrderAclService workOrderAclService;
+
+    public WoArticlesService(
+        WoArticlesRepository woArticlesRepository,
+        WoArticlesMapper woArticlesMapper,
+        WorkOrderAclService workOrderAclService
+    ) {
         this.woArticlesRepository = woArticlesRepository;
         this.woArticlesMapper = woArticlesMapper;
+        this.workOrderAclService = workOrderAclService;
     }
 
     /**
@@ -41,6 +48,9 @@ public class WoArticlesService {
      */
     public WoArticlesDTO save(WoArticlesDTO woArticlesDTO) {
         log.debug("Request to save WoArticles : {}", woArticlesDTO);
+        if (woArticlesDTO.getWoId() != null) {
+            workOrderAclService.assertWrite(woArticlesDTO.getWoId());
+        }
         WoArticles woArticles = woArticlesMapper.toEntity(woArticlesDTO);
         woArticles = woArticlesRepository.save(woArticles);
         return woArticlesMapper.toDto(woArticles);
@@ -54,6 +64,9 @@ public class WoArticlesService {
      */
     public WoArticlesDTO update(WoArticlesDTO woArticlesDTO) {
         log.debug("Request to update WoArticles : {}", woArticlesDTO);
+        if (woArticlesDTO.getWoId() != null) {
+            workOrderAclService.assertWrite(woArticlesDTO.getWoId());
+        }
         WoArticles woArticles = woArticlesMapper.toEntity(woArticlesDTO);
         woArticles = woArticlesRepository.save(woArticles);
         return woArticlesMapper.toDto(woArticles);
@@ -71,6 +84,9 @@ public class WoArticlesService {
         return woArticlesRepository
             .findById(woArticlesDTO.getId())
             .map(existingWoArticles -> {
+                if (existingWoArticles.getWoId() != null) {
+                    workOrderAclService.assertWrite(existingWoArticles.getWoId());
+                }
                 woArticlesMapper.partialUpdate(existingWoArticles, woArticlesDTO);
 
                 return existingWoArticles;
@@ -109,11 +125,16 @@ public class WoArticlesService {
      */
     public void delete(Long id) {
         log.debug("Request to delete WoArticles : {}", id);
+        woArticlesRepository
+            .findById(id)
+            .map(WoArticles::getWoId)
+            .ifPresent(workOrderAclService::assertWrite);
         woArticlesRepository.deleteById(id);
     }
 
     @Transactional(readOnly = true)
     public List<WoArticlesDTO> findByWoId(Long woId) {
+        workOrderAclService.assertRead(woId);
         List<WoArticlesDTO> result = woArticlesRepository
             .findAllByWoId(woId)
             .stream()
@@ -134,6 +155,7 @@ public class WoArticlesService {
     }
 
     public List<WoArticlesDTO> replaceForWo(Long woId, List<WoArticlesDTO> dtos) {
+        workOrderAclService.assertWrite(woId);
         Map<Long, WoArticles> existingByArticle = woArticlesRepository
             .findAllByWoId(woId)
             .stream()

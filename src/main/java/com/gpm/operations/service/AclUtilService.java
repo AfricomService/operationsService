@@ -50,7 +50,11 @@ public class AclUtilService {
     public List<AclSid> getCurrentUserSids() {
         List<AclSid> sids = new ArrayList<>();
 
-        SecurityUtils.getCurrentUserLogin().map(login -> getOrCreateSid(SID_USER, login)).ifPresent(sids::add);
+        SecurityUtils
+            .getCurrentUserLogin()
+            .filter(login -> !login.isBlank())
+            .map(login -> getOrCreateSid(SID_USER, login.trim().toLowerCase(Locale.ROOT)))
+            .ifPresent(sids::add);
 
         //        SecurityUtils.getCurrentUserAuthorities()
         //            .forEach(auth -> sids.add(getOrCreateSid(SID_ROLE, auth)));
@@ -83,7 +87,8 @@ public class AclUtilService {
     }
 
     public AclEntry grantToUser(String objectType, Long objectId, String login, AclPermission permission) {
-        return grantPermission(objectType, objectId, SID_USER, login, permission);
+        String normalizedLogin = login == null ? null : login.trim().toLowerCase(Locale.ROOT);
+        return grantPermission(objectType, objectId, SID_USER, normalizedLogin, permission);
     }
 
     public AclEntry grantToRole(String objectType, Long objectId, String role, AclPermission permission) {
@@ -156,7 +161,12 @@ public class AclUtilService {
     @Transactional(readOnly = true)
     public boolean hasPermission(String objectType, Long objectId, AclPermission permission, String login, Collection<String> roles) {
         List<Long> sidIds = new ArrayList<>();
-        aclSidRepository.findBySidTypeAndSidValue(SID_USER, login).map(AclSid::getId).ifPresent(sidIds::add);
+        if (login != null && !login.isBlank()) {
+            aclSidRepository
+                .findBySidTypeAndSidValue(SID_USER, login.trim().toLowerCase(Locale.ROOT))
+                .map(AclSid::getId)
+                .ifPresent(sidIds::add);
+        }
         for (String role : roles) {
             aclSidRepository.findBySidTypeAndSidValue(SID_ROLE, role).map(AclSid::getId).ifPresent(sidIds::add);
         }

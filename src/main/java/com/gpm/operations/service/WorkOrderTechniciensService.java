@@ -35,14 +35,18 @@ public class WorkOrderTechniciensService {
 
     private final WorkOrderRepository workOrderRepository;
 
+    private final WorkOrderAclService workOrderAclService;
+
     public WorkOrderTechniciensService(
         WorkOrderTechniciensRepository workOrderTechniciensRepository,
         WorkOrderTechniciensMapper workOrderTechniciensMapper,
-        WorkOrderRepository workOrderRepository
+        WorkOrderRepository workOrderRepository,
+        WorkOrderAclService workOrderAclService
     ) {
         this.workOrderTechniciensRepository = workOrderTechniciensRepository;
         this.workOrderTechniciensMapper = workOrderTechniciensMapper;
         this.workOrderRepository = workOrderRepository;
+        this.workOrderAclService = workOrderAclService;
     }
 
     /**
@@ -53,6 +57,9 @@ public class WorkOrderTechniciensService {
      */
     public WorkOrderTechniciensDTO save(WorkOrderTechniciensDTO workOrderTechniciensDTO) {
         log.debug("Request to save WorkOrderTechniciens : {}", workOrderTechniciensDTO);
+        if (workOrderTechniciensDTO.getWorkOrderId() != null) {
+            workOrderAclService.assertWrite(workOrderTechniciensDTO.getWorkOrderId());
+        }
         WorkOrderTechniciens workOrderTechniciens = workOrderTechniciensMapper.toEntity(workOrderTechniciensDTO);
         workOrderTechniciens = workOrderTechniciensRepository.save(workOrderTechniciens);
         return workOrderTechniciensMapper.toDto(workOrderTechniciens);
@@ -70,6 +77,9 @@ public class WorkOrderTechniciensService {
         return workOrderTechniciensRepository
             .findById(workOrderTechniciensDTO.getId())
             .map(existingWorkOrderTechniciens -> {
+                if (existingWorkOrderTechniciens.getWorkOrderId() != null) {
+                    workOrderAclService.assertWrite(existingWorkOrderTechniciens.getWorkOrderId());
+                }
                 workOrderTechniciensMapper.partialUpdate(existingWorkOrderTechniciens, workOrderTechniciensDTO);
 
                 return existingWorkOrderTechniciens;
@@ -114,6 +124,7 @@ public class WorkOrderTechniciensService {
     @Transactional(readOnly = true)
     public List<WorkOrderTechniciensDTO> findByWorkOrderId(Long workOrderId) {
         log.debug("Request to get WorkOrderTechniciens by workOrder : {}", workOrderId);
+        workOrderAclService.assertRead(workOrderId);
         return workOrderTechniciensRepository
             .findByWorkOrderId(workOrderId)
             .stream()
@@ -190,6 +201,7 @@ public class WorkOrderTechniciensService {
      */
     public List<WorkOrderTechniciensDTO> replaceForWorkOrder(Long workOrderId, List<Long> contactSocieteIds) {
         log.debug("Request to replace WorkOrderTechniciens for workOrder : {}, {}", workOrderId, contactSocieteIds);
+        workOrderAclService.assertWrite(workOrderId);
 
         workOrderTechniciensRepository.deleteByWorkOrderId(workOrderId);
 
@@ -198,11 +210,15 @@ public class WorkOrderTechniciensService {
             .map(contactId -> new WorkOrderTechniciens().workOrderId(workOrderId).contactSocieteId(contactId))
             .collect(Collectors.toCollection(LinkedList::new));
 
-        return workOrderTechniciensRepository
+        List<WorkOrderTechniciensDTO> saved = workOrderTechniciensRepository
             .saveAll(entities)
             .stream()
             .map(workOrderTechniciensMapper::toDto)
             .collect(Collectors.toCollection(LinkedList::new));
+
+        workOrderRepository.findById(workOrderId).ifPresent(workOrderAclService::syncTechniciensAcl);
+
+        return saved;
     }
 
     /**
@@ -212,6 +228,10 @@ public class WorkOrderTechniciensService {
      */
     public void delete(Long id) {
         log.debug("Request to delete WorkOrderTechniciens : {}", id);
+        workOrderTechniciensRepository
+            .findById(id)
+            .map(WorkOrderTechniciens::getWorkOrderId)
+            .ifPresent(workOrderAclService::assertWrite);
         workOrderTechniciensRepository.deleteById(id);
     }
 }
