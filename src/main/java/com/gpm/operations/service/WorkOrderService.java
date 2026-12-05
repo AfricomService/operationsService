@@ -2,7 +2,6 @@ package com.gpm.operations.service;
 
 import com.gpm.operations.domain.AclSid;
 import com.gpm.operations.domain.WorkOrder;
-import com.gpm.operations.domain.enumeration.AclPermission;
 import com.gpm.operations.domain.enumeration.StatutWO;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.security.AuthoritiesConstants;
@@ -19,7 +18,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 /**
  * Service Implementation for managing {@link WorkOrder}.
@@ -28,7 +26,7 @@ import org.springframework.util.StringUtils;
 @Transactional
 public class WorkOrderService {
 
-    private static final String OBJECT_TYPE = "WORKORDER"; // matches acl_entry.object_type
+    private static final String OBJECT_TYPE = WorkOrderAclService.OBJECT_TYPE;
 
     private final Logger log = LoggerFactory.getLogger(WorkOrderService.class);
 
@@ -38,10 +36,18 @@ public class WorkOrderService {
 
     private final AclUtilService aclUtilService;
 
-    public WorkOrderService(WorkOrderRepository workOrderRepository, WorkOrderMapper workOrderMapper, AclUtilService aclUtilService) {
+    private final WorkOrderAclService workOrderAclService;
+
+    public WorkOrderService(
+        WorkOrderRepository workOrderRepository,
+        WorkOrderMapper workOrderMapper,
+        AclUtilService aclUtilService,
+        WorkOrderAclService workOrderAclService
+    ) {
         this.workOrderRepository = workOrderRepository;
         this.workOrderMapper = workOrderMapper;
         this.aclUtilService = aclUtilService;
+        this.workOrderAclService = workOrderAclService;
     }
 
     /**
@@ -52,22 +58,22 @@ public class WorkOrderService {
      */
     public WorkOrderDTO save(WorkOrderDTO workOrderDTO) {
         log.debug("Request to save WorkOrder : {}", workOrderDTO);
+        boolean canCreate = SecurityUtils.hasCurrentUserAnyOfAuthorities(AuthoritiesConstants.ADMIN, AuthoritiesConstants.CAN_CREATE_WO);
+        if (!canCreate) {
+            throw new AccessDeniedException("Vous n'avez pas le rôle requis pour créer un Work Order");
+        }
         String currentLogin = SecurityUtils.getCurrentUserLogin().orElseThrow(() -> new RuntimeException("Current user login not found"));
 
         // Un nouveau WorkOrder démarre toujours avec le statut "Creation",
         // quelle que soit la valeur envoyée par le client.
         workOrderDTO.setStatut(StatutWO.Creation);
+        workOrderDTO.setCreatedBy(currentLogin);
 
         WorkOrder workOrder = workOrderMapper.toEntity(workOrderDTO);
+        workOrder.setCreatedBy(currentLogin);
         workOrder = workOrderRepository.save(workOrder);
 
-        // 1. Creator: READ + WRITE
-        aclUtilService.grantOwner(OBJECT_TYPE, workOrder.getId(), currentLogin.toLowerCase());
-
-        // 2. Valideur: READ
-        if (StringUtils.hasText(workOrder.getValideurUserLogin())) {
-            aclUtilService.grantToUser(OBJECT_TYPE, workOrder.getId(), workOrder.getValideurUserLogin().toLowerCase(), AclPermission.READ);
-        }
+        workOrderAclService.applyAclForState(workOrder, StatutWO.Creation);
 
         return withPermissions(workOrderMapper.toDto(workOrder));
     }
@@ -91,6 +97,7 @@ public class WorkOrderService {
 
         WorkOrder workOrder = workOrderMapper.toEntity(workOrderDTO);
         workOrder = workOrderRepository.save(workOrder);
+        workOrderAclService.applyAclForState(workOrder, workOrder.getStatut());
         return withPermissions(workOrderMapper.toDto(workOrder));
     }
 
@@ -115,6 +122,10 @@ public class WorkOrderService {
                 return existingWorkOrder;
             })
             .map(workOrderRepository::save)
+            .map(saved -> {
+                workOrderAclService.applyAclForState(saved, saved.getStatut());
+                return saved;
+            })
             .map(workOrderMapper::toDto)
             .map(this::withPermissions);
     }
@@ -192,7 +203,12 @@ public class WorkOrderService {
     @Transactional(readOnly = true)
     public Optional<WorkOrderDTO> findOne(Long id) {
         log.debug("Request to get WorkOrder : {}", id);
-        return workOrderRepository.findById(id).map(workOrderMapper::toDto).map(this::withPermissions);
+        return workOrderRepository
+            .findById(id)
+            .map(wo -> {
+                workOrderAclService.assertRead(wo.getId());
+                return withPermissions(workOrderMapper.toDto(wo));
+            });
     }
 
     /**
@@ -208,28 +224,24 @@ public class WorkOrderService {
     }
 
     /**
-     * Must be called before a status transition: ADMIN, or WRITE access on the work order.
+     * Must be called before a status transition: ADMIN, or WRITE access on the work order,
+     * or ROLE_CAN_ACTIVATE_WO when reactivating from Fin.
      *
      * @param id the id of the workOrder.
      */
     @Transactional(readOnly = true)
     public void assertCanChangeStatut(Long id) {
-        boolean privileged = SecurityUtils.hasCurrentUserThisAuthority(AuthoritiesConstants.ADMIN);
-        if (!privileged && !aclUtilService.canWrite(OBJECT_TYPE, id)) {
-            throw new AccessDeniedException("Pas d'accès en écriture au work order " + id);
-        }
+        workOrderAclService.assertWrite(id);
     }
 
     private WorkOrderDTO withPermissions(WorkOrderDTO dto) {
-        dto.setCanRead(aclUtilService.canRead(OBJECT_TYPE, dto.getId()));
-        dto.setCanWrite(aclUtilService.canWrite(OBJECT_TYPE, dto.getId()));
+        dto.setCanRead(workOrderAclService.canRead(dto.getId()));
+        dto.setCanWrite(workOrderAclService.canWrite(dto.getId()));
         return dto;
     }
 
     private void assertWrite(Long id) {
-        if (!aclUtilService.canWrite(OBJECT_TYPE, id)) {
-            throw new AccessDeniedException("Pas d'accès en écriture au work order " + id);
-        }
+        workOrderAclService.assertWrite(id);
     }
 
     private List<Long> currentSidIds() {

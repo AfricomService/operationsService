@@ -21,12 +21,13 @@ public class WorkOrderStateMachineConfig extends StateMachineConfigurerAdapter<S
 
     @Override
     public void configure(StateMachineStateConfigurer<StatutWO, WorkOrderEvent> states) throws Exception {
-        states.withStates().initial(StatutWO.Creation).states(EnumSet.allOf(StatutWO.class)).end(StatutWO.Fin);
+        states.withStates().initial(StatutWO.Creation).states(EnumSet.allOf(StatutWO.class)).end(StatutWO.Annule);
     }
 
     @Override
     public void configure(StateMachineTransitionConfigurer<StatutWO, WorkOrderEvent> transitions) throws Exception {
         transitions
+            // Creation -> ExecutionTravaux | Facturation | Annule
             .withExternal()
             .source(StatutWO.Creation)
             .target(StatutWO.ExecutionTravaux)
@@ -34,24 +35,85 @@ public class WorkOrderStateMachineConfig extends StateMachineConfigurerAdapter<S
             .action(setDateHeureDebutReel())
             .and()
             .withExternal()
+            .source(StatutWO.Creation)
+            .target(StatutWO.Facturation)
+            .event(WorkOrderEvent.TO_FACTURATION)
+            .and()
+            .withExternal()
+            .source(StatutWO.Creation)
+            .target(StatutWO.Annule)
+            .event(WorkOrderEvent.CANCEL)
+            .and()
+            // ExecutionTravaux -> VerificationWO | Annule
+            .withExternal()
             .source(StatutWO.ExecutionTravaux)
             .target(StatutWO.VerificationWO)
             .event(WorkOrderEvent.VERIFY)
             .and()
+            .withExternal()
+            .source(StatutWO.ExecutionTravaux)
+            .target(StatutWO.Annule)
+            .event(WorkOrderEvent.CANCEL)
+            .and()
+            // VerificationWO -> ValidationTechnique | ExecutionTravaux | Annule
             .withExternal()
             .source(StatutWO.VerificationWO)
             .target(StatutWO.ValidationTechnique)
             .event(WorkOrderEvent.VALIDATE_TECH)
             .and()
             .withExternal()
+            .source(StatutWO.VerificationWO)
+            .target(StatutWO.ExecutionTravaux)
+            .event(WorkOrderEvent.RETURN_EXECUTION)
+            .and()
+            .withExternal()
+            .source(StatutWO.VerificationWO)
+            .target(StatutWO.Annule)
+            .event(WorkOrderEvent.CANCEL)
+            .and()
+            // ValidationTechnique -> ValidationRessources | VerificationWO | Annule
+            .withExternal()
             .source(StatutWO.ValidationTechnique)
             .target(StatutWO.ValidationRessources)
             .event(WorkOrderEvent.VALIDATE_RESOURCES)
             .and()
             .withExternal()
+            .source(StatutWO.ValidationTechnique)
+            .target(StatutWO.VerificationWO)
+            .event(WorkOrderEvent.RETURN_VERIFICATION)
+            .and()
+            .withExternal()
+            .source(StatutWO.ValidationTechnique)
+            .target(StatutWO.Annule)
+            .event(WorkOrderEvent.CANCEL)
+            .and()
+            // ValidationRessources -> Facturation | ValidationTechnique
+            .withExternal()
             .source(StatutWO.ValidationRessources)
+            .target(StatutWO.Facturation)
+            .event(WorkOrderEvent.TO_FACTURATION)
+            .and()
+            .withExternal()
+            .source(StatutWO.ValidationRessources)
+            .target(StatutWO.ValidationTechnique)
+            .event(WorkOrderEvent.RETURN_VALIDATION_TECH)
+            .and()
+            // Facturation -> Fin | ValidationRessources
+            .withExternal()
+            .source(StatutWO.Facturation)
             .target(StatutWO.Fin)
-            .event(WorkOrderEvent.FINISH);
+            .event(WorkOrderEvent.FINISH)
+            .and()
+            .withExternal()
+            .source(StatutWO.Facturation)
+            .target(StatutWO.ValidationRessources)
+            .event(WorkOrderEvent.RETURN_VALIDATION_RESOURCES)
+            .and()
+            // Fin -> ExecutionTravaux (reactivation via ROLE_CAN_ACTIVATE_WO / ROLE_ADMIN)
+            .withExternal()
+            .source(StatutWO.Fin)
+            .target(StatutWO.ExecutionTravaux)
+            .event(WorkOrderEvent.REACTIVATE);
     }
 
     @Override

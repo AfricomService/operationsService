@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import com.gpm.operations.IntegrationTest;
+import com.gpm.operations.client.FinanceRestClient;
+import com.gpm.operations.client.UserContactRestClient;
 import com.gpm.operations.domain.WorkOrder;
 import com.gpm.operations.domain.enumeration.StatutWO;
 import com.gpm.operations.repository.WorkOrderRepository;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,7 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @IntegrationTest
 @AutoConfigureMockMvc
-@WithMockUser
+@WithMockUser(authorities = { "ROLE_ADMIN" })
 class WorkOrderResourceIT {
 
     private static final Long DEFAULT_CLIENT_ID = 1L;
@@ -130,6 +133,12 @@ class WorkOrderResourceIT {
 
     @Autowired
     private MockMvc restWorkOrderMockMvc;
+
+    @MockBean
+    private UserContactRestClient userContactRestClient;
+
+    @MockBean
+    private FinanceRestClient financeRestClient;
 
     private WorkOrder workOrder;
 
@@ -250,7 +259,7 @@ class WorkOrderResourceIT {
         assertThat(testWorkOrder.getMaterielUtilise()).isEqualTo(DEFAULT_MATERIEL_UTILISE);
         assertThat(testWorkOrder.getCreatedAt()).isEqualTo(DEFAULT_CREATED_AT);
         assertThat(testWorkOrder.getUpdatedAt()).isEqualTo(DEFAULT_UPDATED_AT);
-        assertThat(testWorkOrder.getCreatedBy()).isEqualTo(DEFAULT_CREATED_BY);
+        assertThat(testWorkOrder.getCreatedBy()).isEqualTo("user");
         assertThat(testWorkOrder.getCreatedByUserLogin()).isEqualTo(DEFAULT_CREATED_BY_USER_LOGIN);
         assertThat(testWorkOrder.getUpdatedBy()).isEqualTo(DEFAULT_UPDATED_BY);
         assertThat(testWorkOrder.getUpdatedByUserLogin()).isEqualTo(DEFAULT_UPDATED_BY_USER_LOGIN);
@@ -550,7 +559,8 @@ class WorkOrderResourceIT {
         assertThat(testWorkOrder.getNombreHebergements()).isEqualTo(UPDATED_NOMBRE_HEBERGEMENTS);
         assertThat(testWorkOrder.getRemarque()).isEqualTo(UPDATED_REMARQUE);
         assertThat(testWorkOrder.getNumFicheIntervention()).isEqualTo(UPDATED_NUM_FICHE_INTERVENTION);
-        assertThat(testWorkOrder.getStatut()).isEqualTo(UPDATED_STATUT);
+        // Statut only changes via /work-orders/{id}/transition/{event}
+        assertThat(testWorkOrder.getStatut()).isEqualTo(DEFAULT_STATUT);
         assertThat(testWorkOrder.getMaterielUtilise()).isEqualTo(UPDATED_MATERIEL_UTILISE);
         assertThat(testWorkOrder.getCreatedAt()).isEqualTo(UPDATED_CREATED_AT);
         assertThat(testWorkOrder.getUpdatedAt()).isEqualTo(UPDATED_UPDATED_AT);
@@ -765,7 +775,8 @@ class WorkOrderResourceIT {
         assertThat(testWorkOrder.getNombreHebergements()).isEqualTo(UPDATED_NOMBRE_HEBERGEMENTS);
         assertThat(testWorkOrder.getRemarque()).isEqualTo(UPDATED_REMARQUE);
         assertThat(testWorkOrder.getNumFicheIntervention()).isEqualTo(UPDATED_NUM_FICHE_INTERVENTION);
-        assertThat(testWorkOrder.getStatut()).isEqualTo(UPDATED_STATUT);
+        // Statut only changes via /work-orders/{id}/transition/{event}
+        assertThat(testWorkOrder.getStatut()).isEqualTo(DEFAULT_STATUT);
         assertThat(testWorkOrder.getMaterielUtilise()).isEqualTo(UPDATED_MATERIEL_UTILISE);
         assertThat(testWorkOrder.getCreatedAt()).isEqualTo(UPDATED_CREATED_AT);
         assertThat(testWorkOrder.getUpdatedAt()).isEqualTo(UPDATED_UPDATED_AT);

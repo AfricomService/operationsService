@@ -23,6 +23,7 @@ import org.springframework.http.HttpHeaders;
 import com.gpm.operations.service.dto.MissionLineDTO;
 import com.gpm.operations.service.dto.StartExecutionDTO;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import tech.jhipster.web.util.HeaderUtil;
@@ -67,6 +68,7 @@ public class WorkOrderResource {
      * @throws URISyntaxException if the Location URI syntax is incorrect.
      */
     @PostMapping("/work-orders")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_Can_Create_WO')")
     public ResponseEntity<WorkOrderDTO> createWorkOrder(@Valid @RequestBody WorkOrderDTO workOrderDTO) throws URISyntaxException {
         log.debug("REST request to save WorkOrder : {}", workOrderDTO);
         if (workOrderDTO.getId() != null) {
