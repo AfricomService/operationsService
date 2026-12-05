@@ -33,14 +33,18 @@ public class WorkOrderRessourceService {
 
     private final WorkOrderRepository workOrderRepository;
 
+    private final WorkOrderAclService workOrderAclService;
+
     public WorkOrderRessourceService(
         WorkOrderRessourceRepository workOrderRessourceRepository,
         WorkOrderRessourceMapper workOrderRessourceMapper,
-        WorkOrderRepository workOrderRepository
+        WorkOrderRepository workOrderRepository,
+        WorkOrderAclService workOrderAclService
     ) {
         this.workOrderRessourceRepository = workOrderRessourceRepository;
         this.workOrderRessourceMapper = workOrderRessourceMapper;
         this.workOrderRepository = workOrderRepository;
+        this.workOrderAclService = workOrderAclService;
     }
 
     /**
@@ -51,6 +55,9 @@ public class WorkOrderRessourceService {
      */
     public WorkOrderRessourceDTO save(WorkOrderRessourceDTO workOrderRessourceDTO) {
         log.debug("Request to save WorkOrderRessource : {}", workOrderRessourceDTO);
+        if (workOrderRessourceDTO.getWorkOrderId() != null) {
+            workOrderAclService.assertWrite(workOrderRessourceDTO.getWorkOrderId());
+        }
         WorkOrderRessource workOrderRessource = workOrderRessourceMapper.toEntity(workOrderRessourceDTO);
         workOrderRessource = workOrderRessourceRepository.save(workOrderRessource);
         return workOrderRessourceMapper.toDto(workOrderRessource);
@@ -68,6 +75,9 @@ public class WorkOrderRessourceService {
         return workOrderRessourceRepository
             .findById(workOrderRessourceDTO.getId())
             .map(existingWorkOrderRessource -> {
+                if (existingWorkOrderRessource.getWorkOrderId() != null) {
+                    workOrderAclService.assertWrite(existingWorkOrderRessource.getWorkOrderId());
+                }
                 workOrderRessourceMapper.partialUpdate(existingWorkOrderRessource, workOrderRessourceDTO);
 
                 return existingWorkOrderRessource;
@@ -112,6 +122,7 @@ public class WorkOrderRessourceService {
     @Transactional(readOnly = true)
     public List<WorkOrderRessourceDTO> findByWorkOrderId(Long workOrderId) {
         log.debug("Request to get WorkOrderRessources by workOrder : {}", workOrderId);
+        workOrderAclService.assertRead(workOrderId);
         return workOrderRessourceRepository
             .findByWorkOrderId(workOrderId)
             .stream()
@@ -186,6 +197,7 @@ public class WorkOrderRessourceService {
      */
     public List<WorkOrderRessourceDTO> replaceForWorkOrder(Long workOrderId, List<Long> ressourceIds) {
         log.debug("Request to replace WorkOrderRessources for workOrder : {}, {}", workOrderId, ressourceIds);
+        workOrderAclService.assertWrite(workOrderId);
 
         workOrderRessourceRepository.deleteByWorkOrderId(workOrderId);
 
@@ -208,6 +220,10 @@ public class WorkOrderRessourceService {
      */
     public void delete(Long id) {
         log.debug("Request to delete WorkOrderRessource : {}", id);
+        workOrderRessourceRepository
+            .findById(id)
+            .map(WorkOrderRessource::getWorkOrderId)
+            .ifPresent(workOrderAclService::assertWrite);
         workOrderRessourceRepository.deleteById(id);
     }
 }

@@ -28,14 +28,18 @@ public class ParametrageDeplacementService {
 
     private final WorkOrderStateService workOrderStateService;
 
+    private final WorkOrderAclService workOrderAclService;
+
     public ParametrageDeplacementService(
         ParametrageDeplacementRepository parametrageDeplacementRepository,
         ParametrageDeplacementMapper parametrageDeplacementMapper,
-        WorkOrderStateService workOrderStateService
+        WorkOrderStateService workOrderStateService,
+        WorkOrderAclService workOrderAclService
     ) {
         this.parametrageDeplacementRepository = parametrageDeplacementRepository;
         this.parametrageDeplacementMapper = parametrageDeplacementMapper;
         this.workOrderStateService = workOrderStateService;
+        this.workOrderAclService = workOrderAclService;
     }
 
     /**
@@ -46,6 +50,9 @@ public class ParametrageDeplacementService {
      */
     public ParametrageDeplacementDTO save(ParametrageDeplacementDTO parametrageDeplacementDTO) {
         log.debug("Request to save ParametrageDeplacement : {}", parametrageDeplacementDTO);
+        if (parametrageDeplacementDTO.getWorkOrderId() != null) {
+            workOrderAclService.assertWrite(parametrageDeplacementDTO.getWorkOrderId());
+        }
         ParametrageDeplacement parametrageDeplacement = parametrageDeplacementMapper.toEntity(parametrageDeplacementDTO);
         parametrageDeplacement = parametrageDeplacementRepository.save(parametrageDeplacement);
         return parametrageDeplacementMapper.toDto(parametrageDeplacement);
@@ -63,6 +70,9 @@ public class ParametrageDeplacementService {
         return parametrageDeplacementRepository
             .findById(parametrageDeplacementDTO.getId())
             .map(existingParametrageDeplacement -> {
+                if (existingParametrageDeplacement.getWorkOrderId() != null) {
+                    workOrderAclService.assertWrite(existingParametrageDeplacement.getWorkOrderId());
+                }
                 parametrageDeplacementMapper.partialUpdate(existingParametrageDeplacement, parametrageDeplacementDTO);
 
                 return existingParametrageDeplacement;
@@ -104,6 +114,7 @@ public class ParametrageDeplacementService {
     @Transactional(readOnly = true)
     public List<ParametrageDeplacementDTO> findByWorkOrder(Long workOrderId) {
         log.debug("Request to get ParametrageDeplacements of WorkOrder : {}", workOrderId);
+        workOrderAclService.assertRead(workOrderId);
         return parametrageDeplacementRepository
             .findByWorkOrderIdOrderByDateAsc(workOrderId)
             .stream()
@@ -116,6 +127,7 @@ public class ParametrageDeplacementService {
      */
     public List<ParametrageDeplacementDTO> replaceForWorkOrder(Long workOrderId, List<ParametrageDeplacementDTO> dtos) {
         log.debug("Request to replace ParametrageDeplacements of WorkOrder : {}", workOrderId);
+        workOrderAclService.assertWrite(workOrderId);
         parametrageDeplacementRepository.deleteByWorkOrderId(workOrderId);
         parametrageDeplacementRepository.flush();
 
@@ -144,6 +156,10 @@ public class ParametrageDeplacementService {
      */
     public void delete(Long id) {
         log.debug("Request to delete ParametrageDeplacement : {}", id);
+        parametrageDeplacementRepository
+            .findById(id)
+            .map(ParametrageDeplacement::getWorkOrderId)
+            .ifPresent(workOrderAclService::assertWrite);
         parametrageDeplacementRepository.deleteById(id);
     }
 }

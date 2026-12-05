@@ -33,14 +33,18 @@ public class WorkOrderVehiculeService {
 
     private final WorkOrderRepository workOrderRepository;
 
+    private final WorkOrderAclService workOrderAclService;
+
     public WorkOrderVehiculeService(
         WorkOrderVehiculeRepository workOrderVehiculeRepository,
         WorkOrderVehiculeMapper workOrderVehiculeMapper,
-        WorkOrderRepository workOrderRepository
+        WorkOrderRepository workOrderRepository,
+        WorkOrderAclService workOrderAclService
     ) {
         this.workOrderVehiculeRepository = workOrderVehiculeRepository;
         this.workOrderVehiculeMapper = workOrderVehiculeMapper;
         this.workOrderRepository = workOrderRepository;
+        this.workOrderAclService = workOrderAclService;
     }
 
     /**
@@ -51,6 +55,9 @@ public class WorkOrderVehiculeService {
      */
     public WorkOrderVehiculeDTO save(WorkOrderVehiculeDTO workOrderVehiculeDTO) {
         log.debug("Request to save WorkOrderVehicule : {}", workOrderVehiculeDTO);
+        if (workOrderVehiculeDTO.getWorkOrderId() != null) {
+            workOrderAclService.assertWrite(workOrderVehiculeDTO.getWorkOrderId());
+        }
         WorkOrderVehicule workOrderVehicule = workOrderVehiculeMapper.toEntity(workOrderVehiculeDTO);
         workOrderVehicule = workOrderVehiculeRepository.save(workOrderVehicule);
         return workOrderVehiculeMapper.toDto(workOrderVehicule);
@@ -68,6 +75,9 @@ public class WorkOrderVehiculeService {
         return workOrderVehiculeRepository
             .findById(workOrderVehiculeDTO.getId())
             .map(existingWorkOrderVehicule -> {
+                if (existingWorkOrderVehicule.getWorkOrderId() != null) {
+                    workOrderAclService.assertWrite(existingWorkOrderVehicule.getWorkOrderId());
+                }
                 workOrderVehiculeMapper.partialUpdate(existingWorkOrderVehicule, workOrderVehiculeDTO);
 
                 return existingWorkOrderVehicule;
@@ -112,6 +122,7 @@ public class WorkOrderVehiculeService {
     @Transactional(readOnly = true)
     public List<WorkOrderVehiculeDTO> findByWorkOrderId(Long workOrderId) {
         log.debug("Request to get WorkOrderVehicules by workOrder : {}", workOrderId);
+        workOrderAclService.assertRead(workOrderId);
         return workOrderVehiculeRepository
             .findByWorkOrderId(workOrderId)
             .stream()
@@ -186,6 +197,7 @@ public class WorkOrderVehiculeService {
      */
     public List<WorkOrderVehiculeDTO> replaceForWorkOrder(Long workOrderId, List<Long> vehiculeIds) {
         log.debug("Request to replace WorkOrderVehicules for workOrder : {}, {}", workOrderId, vehiculeIds);
+        workOrderAclService.assertWrite(workOrderId);
 
         workOrderVehiculeRepository.deleteByWorkOrderId(workOrderId);
 
@@ -208,6 +220,10 @@ public class WorkOrderVehiculeService {
      */
     public void delete(Long id) {
         log.debug("Request to delete WorkOrderVehicule : {}", id);
+        workOrderVehiculeRepository
+            .findById(id)
+            .map(WorkOrderVehicule::getWorkOrderId)
+            .ifPresent(workOrderAclService::assertWrite);
         workOrderVehiculeRepository.deleteById(id);
     }
 }

@@ -11,6 +11,7 @@ import com.gpm.operations.repository.ParametrageDeplacementRepository;
 import com.gpm.operations.repository.ParametreWORepository;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.repository.WorkOrderTechniciensRepository;
+import com.gpm.operations.security.AuthoritiesConstants;
 import com.gpm.operations.security.SecurityUtils;
 import com.gpm.operations.service.dto.MissionLineDTO;
 import java.math.BigDecimal;
@@ -43,6 +44,7 @@ public class WorkOrderStateService {
     private final ParametrageDeplacementRepository parametrageDeplacementRepository;
     private final ParametreWORepository parametreWORepository;
     private final StateMachineFactory<StatutWO, WorkOrderEvent> stateMachineFactory;
+    private final WorkOrderAclService workOrderAclService;
 
     public WorkOrderStateService(
         WorkOrderRepository workOrderRepository,
@@ -50,7 +52,8 @@ public class WorkOrderStateService {
         MissionRepository missionRepository,
         ParametrageDeplacementRepository parametrageDeplacementRepository,
         ParametreWORepository parametreWORepository,
-        StateMachineFactory<StatutWO, WorkOrderEvent> stateMachineFactory
+        StateMachineFactory<StatutWO, WorkOrderEvent> stateMachineFactory,
+        WorkOrderAclService workOrderAclService
     ) {
         this.workOrderRepository = workOrderRepository;
         this.workOrderTechniciensRepository = workOrderTechniciensRepository;
@@ -58,6 +61,7 @@ public class WorkOrderStateService {
         this.parametrageDeplacementRepository = parametrageDeplacementRepository;
         this.parametreWORepository = parametreWORepository;
         this.stateMachineFactory = stateMachineFactory;
+        this.workOrderAclService = workOrderAclService;
     }
 
     /**
@@ -65,7 +69,7 @@ public class WorkOrderStateService {
      * puis déclenche START_EXECUTION. Tout est dans la même transaction : si la transition échoue, les missions sont annulées.
      */
     public StatutWO startExecution(Long workOrderId, List<MissionLineDTO> lines) {
-        checkAuthorization(WorkOrderEvent.START_EXECUTION);
+        workOrderAclService.assertWrite(workOrderId);
 
         WorkOrder workOrder = workOrderRepository
             .findById(workOrderId)
@@ -87,7 +91,7 @@ public class WorkOrderStateService {
      * Les lignes reçues ne servent qu'à retrouver les matricules.
      */
     public void syncMissions(Long workOrderId, List<MissionLineDTO> lines) {
-        checkAuthorization(WorkOrderEvent.START_EXECUTION);
+        workOrderAclService.assertWrite(workOrderId);
 
         WorkOrder workOrder = workOrderRepository
             .findById(workOrderId)
@@ -301,19 +305,18 @@ public class WorkOrderStateService {
     }
 
     public StatutWO changeStatus(Long workOrderId, WorkOrderEvent event) {
-        checkAuthorization(event);
-
         WorkOrder workOrder = workOrderRepository
             .findById(workOrderId)
             .orElseThrow(() -> new IllegalArgumentException("WorkOrder not found: " + workOrderId));
+
+        checkAuthorization(workOrder, event);
 
         StatutWO previousState = workOrder.getStatut();
         StateMachine<StatutWO, WorkOrderEvent> sm = build(workOrder);
 
         try {
             boolean accepted = sm.sendEvent(MessageBuilder.withPayload(event).setHeader("WORK_ORDER", workOrder).build());
-            // Après FINISH, la machine atteint l'état final et peut se terminer : on évite un NPE sur getState()
-            StatutWO newState = sm.getState() != null ? sm.getState().getId() : (sm.isComplete() ? StatutWO.Fin : previousState);
+            StatutWO newState = sm.getState() != null ? sm.getState().getId() : (sm.isComplete() ? StatutWO.Annule : previousState);
 
             // Transition inexistante depuis ce statut, ou garde refusée : l'état n'a pas bougé
             if (!accepted || newState == previousState) {
@@ -321,7 +324,8 @@ public class WorkOrderStateService {
             }
 
             workOrder.setStatut(newState);
-            workOrderRepository.save(workOrder);
+            workOrder = workOrderRepository.save(workOrder);
+            workOrderAclService.applyAclForState(workOrder, newState);
 
             return newState;
         } finally {
@@ -329,24 +333,18 @@ public class WorkOrderStateService {
         }
     }
 
-    // Rôle requis pour chaque transition (noms = rôles du realm Keycloak Africom).
-    // Un événement absent de la map serait ouvert à tout utilisateur authentifié : les 5 sont donc listés.
-    private static final Map<WorkOrderEvent, String[]> REQUIRED_AUTHORITIES = Map.of(
-        WorkOrderEvent.START_EXECUTION,
-        new String[] { "ROLE_WO_EXECUTE", "ROLE_ADMIN" },
-        WorkOrderEvent.VERIFY,
-        new String[] { "ROLE_WO_VERIFY", "ROLE_ADMIN" },
-        WorkOrderEvent.VALIDATE_TECH,
-        new String[] { "ROLE_WO_VALIDATE_TECH", "ROLE_ADMIN" },
-        WorkOrderEvent.VALIDATE_RESOURCES,
-        new String[] { "ROLE_WO_VALIDATE_RESOURCES", "ROLE_ADMIN" },
-        WorkOrderEvent.FINISH,
-        new String[] { "ROLE_WO_FINISH", "ROLE_ADMIN" }
-    );
-
-    private void checkAuthorization(WorkOrderEvent event) {
-        String[] required = REQUIRED_AUTHORITIES.get(event);
-        if (required != null && !SecurityUtils.hasCurrentUserAnyOfAuthorities(required)) {
+    /**
+     * Checks transition authorization via ACL (canWrite) or ROLE_ADMIN,
+     * with ROLE_CAN_ACTIVATE_WO allowed to reactivate a finished WorkOrder.
+     */
+    private void checkAuthorization(WorkOrder workOrder, WorkOrderEvent event) {
+        if (workOrder.getStatut() == StatutWO.Fin && event == WorkOrderEvent.REACTIVATE) {
+            if (!SecurityUtils.hasCurrentUserAnyOfAuthorities(AuthoritiesConstants.ADMIN, AuthoritiesConstants.CAN_ACTIVATE_WO)) {
+                throw new AccessDeniedException("Vous n'avez pas le rôle requis pour réactiver ce Work Order");
+            }
+            return;
+        }
+        if (!workOrderAclService.canWrite(workOrder.getId())) {
             throw new AccessDeniedException("Vous n'avez pas le droit de déclencher l'événement " + event);
         }
     }
