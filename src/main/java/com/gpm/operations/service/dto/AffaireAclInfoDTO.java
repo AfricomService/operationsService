@@ -1,6 +1,8 @@
 package com.gpm.operations.service.dto;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Projection returned by projectService containing Affaire ACL resolution data.
@@ -10,6 +12,7 @@ public class AffaireAclInfoDTO implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private Long societeId;
+    private List<Long> societeIntermediaireIds = new ArrayList<>();
     private Long clientId;
     private String responsableProjetId;
     private String responsableProjetUserLogin;
@@ -21,6 +24,14 @@ public class AffaireAclInfoDTO implements Serializable {
 
     public void setSocieteId(Long societeId) {
         this.societeId = societeId;
+    }
+
+    public List<Long> getSocieteIntermediaireIds() {
+        return societeIntermediaireIds;
+    }
+
+    public void setSocieteIntermediaireIds(List<Long> societeIntermediaireIds) {
+        this.societeIntermediaireIds = societeIntermediaireIds != null ? societeIntermediaireIds : new ArrayList<>();
     }
 
     public Long getClientId() {

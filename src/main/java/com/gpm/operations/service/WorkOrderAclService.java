@@ -37,7 +37,7 @@ public class WorkOrderAclService {
 
     private static final String ROLE_MANAGER = "MANAGER";
     private static final String ROLE_LOGISTIQUE = "LOGISTIQUE";
-    private static final String ROLE_TECHNIQUE = "TECHNIQUE";
+    private static final String ROLE_DIRECTION = "DIRECTION";
     private static final String ROLE_ACHAT = "ACHAT";
 
     private final Logger log = LoggerFactory.getLogger(WorkOrderAclService.class);
@@ -95,8 +95,7 @@ public class WorkOrderAclService {
 
     /**
      * Applies the ACL matrix matching the WorkOrder's current {@link StatutWO}.
-     * Downgrades existing entries to READ first (except on Creation), then grants WRITE to current actors
-     * and READ to readers so historical actors retain READ visibility across transitions and returns.
+     * Downgrades existing entries to READ first so historical actors retain READ visibility across transitions and returns.
      */
     public void applyAclForState(WorkOrder wo, StatutWO statut) {
         if (wo == null || wo.getId() == null) {
@@ -117,7 +116,7 @@ public class WorkOrderAclService {
             case ExecutionTravaux -> {
                 grantWriteAndRead(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
-                grantReadOnly(woId, actors.companyTechniciens);
+                grantReadOnly(woId, actors.managerSocieteIntermediaire);
                 grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
                 grantReadOnly(woId, actors.achatCompany);
@@ -126,17 +125,15 @@ public class WorkOrderAclService {
                 grantWriteAndRead(woId, actors.valideurAndCoordinateur());
                 grantReadOnly(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
-                grantReadOnly(woId, actors.companyTechniciens);
+                grantReadOnly(woId, actors.managerSocieteIntermediaire);
                 grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
             }
             case ValidationTechnique -> {
-                // directiontechnique.company is intentionally omitted per requirements;
-                // keep valideur, coordinateur, and responsableProjet as WRITE so the step remains actionable via ACL.
-                grantWriteAndRead(woId, actors.validationTechFallbackAuthors());
+                grantWriteAndRead(woId, actors.directionTechniqueCompany);
                 grantReadOnly(woId, actors.creationAuthors());
-                grantReadOnly(woId, actors.baseReaders());
-                grantReadOnly(woId, actors.companyTechniciens);
+                grantReadOnly(woId, actors.baseReadersExcludingDirection());
+                grantReadOnly(woId, actors.managerSocieteIntermediaire);
                 grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
             }
@@ -144,7 +141,7 @@ public class WorkOrderAclService {
                 grantWriteAndRead(woId, actors.logistiqueCompany);
                 grantReadOnly(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
-                grantReadOnly(woId, actors.companyTechniciens);
+                grantReadOnly(woId, actors.managerSocieteIntermediaire);
                 grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
             }
@@ -152,7 +149,7 @@ public class WorkOrderAclService {
                 grantWriteAndRead(woId, actors.achatCompany);
                 grantReadOnly(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
-                grantReadOnly(woId, actors.companyTechniciens);
+                grantReadOnly(woId, actors.managerSocieteIntermediaire);
                 grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
             }
@@ -206,7 +203,6 @@ public class WorkOrderAclService {
         }
 
         addNormalized(s.valideur, wo.getValideurUserLogin());
-
         addNormalizedAll(s.responsableMission, resolveSingleContactMatricule(wo.getResponsableId()));
         addNormalizedAll(s.valideur, resolveSingleContactMatricule(wo.getValideur()));
         addNormalizedAll(s.coordinateur, resolveSingleContactMatricule(wo.getCoordinateur()));
@@ -219,8 +215,16 @@ public class WorkOrderAclService {
         if (societeId != null) {
             addNormalizedAll(s.managerCompany, fetchRoleMatricules(ROLE_MANAGER, societeId));
             addNormalizedAll(s.logistiqueCompany, fetchRoleMatricules(ROLE_LOGISTIQUE, societeId));
-            addNormalizedAll(s.companyTechniciens, fetchRoleMatricules(ROLE_TECHNIQUE, societeId));
+            addNormalizedAll(s.directionTechniqueCompany, fetchRoleMatricules(ROLE_DIRECTION, societeId));
             addNormalizedAll(s.achatCompany, fetchRoleMatricules(ROLE_ACHAT, societeId));
+        }
+
+        if (affaireInfo != null && affaireInfo.getSocieteIntermediaireIds() != null) {
+            for (Long interSocieteId : affaireInfo.getSocieteIntermediaireIds()) {
+                if (interSocieteId != null && !interSocieteId.equals(societeId)) {
+                    addNormalizedAll(s.managerSocieteIntermediaire, fetchRoleMatricules(ROLE_MANAGER, interSocieteId));
+                }
+            }
         }
 
         Set<Long> autreRespIds = new LinkedHashSet<>();
@@ -361,8 +365,9 @@ public class WorkOrderAclService {
         final Set<String> coordinateur = new LinkedHashSet<>();
         final Set<String> managerCompany = new LinkedHashSet<>();
         final Set<String> logistiqueCompany = new LinkedHashSet<>();
+        final Set<String> directionTechniqueCompany = new LinkedHashSet<>();
         final Set<String> autresResponsables = new LinkedHashSet<>();
-        final Set<String> companyTechniciens = new LinkedHashSet<>();
+        final Set<String> managerSocieteIntermediaire = new LinkedHashSet<>();
         final Set<String> clientContacts = new LinkedHashSet<>();
         final Set<String> woTechniciens = new LinkedHashSet<>();
         final Set<String> achatCompany = new LinkedHashSet<>();
@@ -384,15 +389,7 @@ public class WorkOrderAclService {
             return set;
         }
 
-        Set<String> validationTechFallbackAuthors() {
-            Set<String> set = new LinkedHashSet<>();
-            set.addAll(valideur);
-            set.addAll(coordinateur);
-            set.addAll(responsableProjet);
-            return set;
-        }
-
-        Set<String> baseReaders() {
+        Set<String> baseReadersExcludingDirection() {
             Set<String> set = new LinkedHashSet<>();
             set.addAll(managerCompany);
             set.addAll(logistiqueCompany);
@@ -400,11 +397,17 @@ public class WorkOrderAclService {
             return set;
         }
 
+        Set<String> baseReaders() {
+            Set<String> set = baseReadersExcludingDirection();
+            set.addAll(directionTechniqueCompany);
+            return set;
+        }
+
         Set<String> allKnown() {
             Set<String> set = new LinkedHashSet<>();
             set.addAll(creationAuthors());
             set.addAll(baseReaders());
-            set.addAll(companyTechniciens);
+            set.addAll(managerSocieteIntermediaire);
             set.addAll(clientContacts);
             set.addAll(woTechniciens);
             set.addAll(achatCompany);
