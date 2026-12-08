@@ -14,6 +14,9 @@ public class AffaireAclInfoDTO implements Serializable {
     private Long societeId;
     private List<Long> societeIntermediaireIds = new ArrayList<>();
     private Long clientId;
+    private String clientIdentifiantUnique;
+    private Long clientCommandeId;
+    private String clientCommandeIdentifiantUnique;
     private String responsableProjetId;
     private String responsableProjetUserLogin;
     private String responsableProjetMatricule;
@@ -40,6 +43,30 @@ public class AffaireAclInfoDTO implements Serializable {
 
     public void setClientId(Long clientId) {
         this.clientId = clientId;
+    }
+
+    public String getClientIdentifiantUnique() {
+        return clientIdentifiantUnique;
+    }
+
+    public void setClientIdentifiantUnique(String clientIdentifiantUnique) {
+        this.clientIdentifiantUnique = clientIdentifiantUnique;
+    }
+
+    public Long getClientCommandeId() {
+        return clientCommandeId;
+    }
+
+    public void setClientCommandeId(Long clientCommandeId) {
+        this.clientCommandeId = clientCommandeId;
+    }
+
+    public String getClientCommandeIdentifiantUnique() {
+        return clientCommandeIdentifiantUnique;
+    }
+
+    public void setClientCommandeIdentifiantUnique(String clientCommandeIdentifiantUnique) {
+        this.clientCommandeIdentifiantUnique = clientCommandeIdentifiantUnique;
     }
 
     public String getResponsableProjetId() {

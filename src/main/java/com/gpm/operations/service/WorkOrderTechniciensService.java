@@ -9,10 +9,13 @@ import com.gpm.operations.service.dto.WorkOrderTechniciensDTO;
 import com.gpm.operations.service.mapper.WorkOrderTechniciensMapper;
 
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,6 +65,10 @@ public class WorkOrderTechniciensService {
         }
         WorkOrderTechniciens workOrderTechniciens = workOrderTechniciensMapper.toEntity(workOrderTechniciensDTO);
         workOrderTechniciens = workOrderTechniciensRepository.save(workOrderTechniciens);
+        workOrderTechniciensRepository.flush();
+        if (workOrderTechniciens.getWorkOrderId() != null) {
+            workOrderRepository.findById(workOrderTechniciens.getWorkOrderId()).ifPresent(workOrderAclService::syncTechniciensAcl);
+        }
         return workOrderTechniciensMapper.toDto(workOrderTechniciens);
     }
 
@@ -203,10 +210,22 @@ public class WorkOrderTechniciensService {
         log.debug("Request to replace WorkOrderTechniciens for workOrder : {}, {}", workOrderId, contactSocieteIds);
         workOrderAclService.assertWrite(workOrderId);
 
+        List<Long> safeContactIds = contactSocieteIds != null ? contactSocieteIds : Collections.emptyList();
+        Set<Long> newIdSet = safeContactIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+        List<Long> removedContactIds = workOrderTechniciensRepository
+            .findByWorkOrderId(workOrderId)
+            .stream()
+            .map(WorkOrderTechniciens::getContactSocieteId)
+            .filter(Objects::nonNull)
+            .filter(existingId -> !newIdSet.contains(existingId))
+            .distinct()
+            .collect(Collectors.toList());
+
         workOrderTechniciensRepository.deleteByWorkOrderId(workOrderId);
 
-        List<WorkOrderTechniciens> entities = contactSocieteIds
+        List<WorkOrderTechniciens> entities = safeContactIds
             .stream()
+            .filter(Objects::nonNull)
             .map(contactId -> new WorkOrderTechniciens().workOrderId(workOrderId).contactSocieteId(contactId))
             .collect(Collectors.toCollection(LinkedList::new));
 
@@ -215,8 +234,9 @@ public class WorkOrderTechniciensService {
             .stream()
             .map(workOrderTechniciensMapper::toDto)
             .collect(Collectors.toCollection(LinkedList::new));
+        workOrderTechniciensRepository.flush();
 
-        workOrderRepository.findById(workOrderId).ifPresent(workOrderAclService::syncTechniciensAcl);
+        workOrderRepository.findById(workOrderId).ifPresent(wo -> workOrderAclService.syncTechniciensAcl(wo, removedContactIds));
 
         return saved;
     }
@@ -228,10 +248,19 @@ public class WorkOrderTechniciensService {
      */
     public void delete(Long id) {
         log.debug("Request to delete WorkOrderTechniciens : {}", id);
-        workOrderTechniciensRepository
-            .findById(id)
-            .map(WorkOrderTechniciens::getWorkOrderId)
-            .ifPresent(workOrderAclService::assertWrite);
+        Optional<WorkOrderTechniciens> existingOpt = workOrderTechniciensRepository.findById(id);
+        Long workOrderId = existingOpt.map(WorkOrderTechniciens::getWorkOrderId).orElse(null);
+        Long removedContactId = existingOpt.map(WorkOrderTechniciens::getContactSocieteId).orElse(null);
+
+        if (workOrderId != null) {
+            workOrderAclService.assertWrite(workOrderId);
+        }
         workOrderTechniciensRepository.deleteById(id);
+        workOrderTechniciensRepository.flush();
+
+        if (workOrderId != null) {
+            List<Long> removedIds = removedContactId != null ? List.of(removedContactId) : Collections.emptyList();
+            workOrderRepository.findById(workOrderId).ifPresent(wo -> workOrderAclService.syncTechniciensAcl(wo, removedIds));
+        }
     }
 }

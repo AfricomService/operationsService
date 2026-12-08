@@ -112,50 +112,52 @@ public class WorkOrderAclService {
             case Creation -> {
                 grantWriteAndRead(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
+                aclUtilService.syncClientReadPermissions(OBJECT_TYPE, woId, Collections.emptyList());
             }
             case ExecutionTravaux -> {
                 grantWriteAndRead(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
                 grantReadOnly(woId, actors.managerSocieteIntermediaire);
-                grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
                 grantReadOnly(woId, actors.achatCompany);
+                aclUtilService.syncClientReadPermissions(OBJECT_TYPE, woId, actors.clientCodes);
             }
             case VerificationWO -> {
                 grantWriteAndRead(woId, actors.valideurAndCoordinateur());
                 grantReadOnly(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
                 grantReadOnly(woId, actors.managerSocieteIntermediaire);
-                grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
+                aclUtilService.syncClientReadPermissions(OBJECT_TYPE, woId, actors.clientCodes);
             }
             case ValidationTechnique -> {
                 grantWriteAndRead(woId, actors.directionTechniqueCompany);
                 grantReadOnly(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReadersExcludingDirection());
                 grantReadOnly(woId, actors.managerSocieteIntermediaire);
-                grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
+                aclUtilService.syncClientReadPermissions(OBJECT_TYPE, woId, actors.clientCodes);
             }
             case ValidationRessources -> {
                 grantWriteAndRead(woId, actors.logistiqueCompany);
                 grantReadOnly(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
                 grantReadOnly(woId, actors.managerSocieteIntermediaire);
-                grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
+                aclUtilService.syncClientReadPermissions(OBJECT_TYPE, woId, actors.clientCodes);
             }
             case Facturation -> {
                 grantWriteAndRead(woId, actors.achatCompany);
                 grantReadOnly(woId, actors.creationAuthors());
                 grantReadOnly(woId, actors.baseReaders());
                 grantReadOnly(woId, actors.managerSocieteIntermediaire);
-                grantReadOnly(woId, actors.clientContacts);
                 grantReadOnly(woId, actors.woTechniciens);
+                aclUtilService.syncClientReadPermissions(OBJECT_TYPE, woId, actors.clientCodes);
             }
             case Fin, Annule -> {
                 // Everything already downgraded to READ only; ensure baseline visibility exists.
                 grantReadOnly(woId, actors.allKnown());
+                aclUtilService.syncClientReadPermissions(OBJECT_TYPE, woId, actors.clientCodes);
             }
         }
     }
@@ -164,17 +166,43 @@ public class WorkOrderAclService {
      * Grants READ permission to newly assigned WorkOrder technicians when the WO is in ExecutionTravaux or later.
      */
     public void syncTechniciensAcl(WorkOrder wo) {
-        if (wo == null || wo.getId() == null || wo.getStatut() == null || wo.getStatut() == StatutWO.Creation) {
+        syncTechniciensAcl(wo, Collections.emptyList());
+    }
+
+    /**
+     * Synchronizes technician ACLs after assignment changes: grants READ to current technicians
+     * (from ExecutionTravaux onwards) and revokes ACL entries for removed technicians who hold no other role on the WO.
+     */
+    public void syncTechniciensAcl(WorkOrder wo, Collection<Long> removedContactSocieteIds) {
+        if (wo == null || wo.getId() == null) {
             return;
         }
-        List<Long> techIds = workOrderTechniciensRepository
-            .findByWorkOrderId(wo.getId())
-            .stream()
-            .map(WorkOrderTechniciens::getContactSocieteId)
-            .filter(Objects::nonNull)
-            .distinct()
-            .collect(Collectors.toList());
-        grantReadOnly(wo.getId(), resolveContactSocieteMatricules(techIds));
+        if (wo.getStatut() != null && wo.getStatut() != StatutWO.Creation) {
+            List<Long> techIds = workOrderTechniciensRepository
+                .findByWorkOrderId(wo.getId())
+                .stream()
+                .map(WorkOrderTechniciens::getContactSocieteId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+            grantReadOnly(wo.getId(), resolveContactSocieteMatricules(techIds));
+        }
+
+        if (removedContactSocieteIds == null || removedContactSocieteIds.isEmpty()) {
+            return;
+        }
+        Set<String> removedMatricules = new LinkedHashSet<>();
+        addNormalizedAll(removedMatricules, resolveContactSocieteMatricules(removedContactSocieteIds));
+        if (removedMatricules.isEmpty()) {
+            return;
+        }
+
+        Set<String> retainedLogins = resolveActors(wo).allKnown();
+        for (String removedMatricule : removedMatricules) {
+            if (!retainedLogins.contains(removedMatricule)) {
+                aclUtilService.revokeAllForSid(OBJECT_TYPE, wo.getId(), AclUtilService.SID_USER, removedMatricule);
+            }
+        }
     }
 
     private void grantWriteAndRead(Long woId, Collection<String> logins) {
@@ -232,9 +260,27 @@ public class WorkOrderAclService {
         collectAutreResponsableIds(autreRespIds, wo.getBonCommandeId(), false);
         addNormalizedAll(s.autresResponsables, resolveContactSocieteMatricules(autreRespIds));
 
+        // Client Demandeur
         Long clientId = wo.getClientId() != null ? wo.getClientId() : (affaireInfo != null ? affaireInfo.getClientId() : null);
         if (clientId != null) {
-            addNormalizedAll(s.clientContacts, fetchClientContactLogins(clientId));
+            if (
+                affaireInfo != null &&
+                Objects.equals(clientId, affaireInfo.getClientId()) &&
+                StringUtils.hasText(affaireInfo.getClientIdentifiantUnique())
+            ) {
+                addNormalized(s.clientCodes, affaireInfo.getClientIdentifiantUnique());
+            } else {
+                addNormalized(s.clientCodes, fetchClientCode(clientId));
+            }
+        }
+
+        // Client Finale (clientCommande sur l'Affaire)
+        if (affaireInfo != null) {
+            if (StringUtils.hasText(affaireInfo.getClientCommandeIdentifiantUnique())) {
+                addNormalized(s.clientCodes, affaireInfo.getClientCommandeIdentifiantUnique());
+            } else if (affaireInfo.getClientCommandeId() != null) {
+                addNormalized(s.clientCodes, fetchClientCode(affaireInfo.getClientCommandeId()));
+            }
         }
 
         List<Long> techIds = workOrderTechniciensRepository
@@ -280,13 +326,15 @@ public class WorkOrderAclService {
         }
     }
 
-    private List<String> fetchClientContactLogins(Long clientId) {
+    private String fetchClientCode(Long clientId) {
+        if (clientId == null) {
+            return null;
+        }
         try {
-            List<String> logins = userContactRestClient.getClientContactLogins(clientId);
-            return logins != null ? logins : Collections.emptyList();
+            return userContactRestClient.getClientCode(clientId);
         } catch (RuntimeException e) {
-            log.warn("Unable to resolve client contact logins for clientId={}: {}", clientId, e.getMessage());
-            return Collections.emptyList();
+            log.warn("Unable to resolve client code for clientId={}: {}", clientId, e.getMessage());
+            return null;
         }
     }
 
@@ -368,7 +416,7 @@ public class WorkOrderAclService {
         final Set<String> directionTechniqueCompany = new LinkedHashSet<>();
         final Set<String> autresResponsables = new LinkedHashSet<>();
         final Set<String> managerSocieteIntermediaire = new LinkedHashSet<>();
-        final Set<String> clientContacts = new LinkedHashSet<>();
+        final Set<String> clientCodes = new LinkedHashSet<>();
         final Set<String> woTechniciens = new LinkedHashSet<>();
         final Set<String> achatCompany = new LinkedHashSet<>();
 
@@ -408,7 +456,6 @@ public class WorkOrderAclService {
             set.addAll(creationAuthors());
             set.addAll(baseReaders());
             set.addAll(managerSocieteIntermediaire);
-            set.addAll(clientContacts);
             set.addAll(woTechniciens);
             set.addAll(achatCompany);
             return set;
