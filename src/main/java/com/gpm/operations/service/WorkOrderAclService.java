@@ -40,6 +40,9 @@ public class WorkOrderAclService {
     private static final String ROLE_DIRECTION = "DIRECTION";
     private static final String ROLE_ACHAT = "ACHAT";
 
+    public static final String TYPE_MISSION_PRINCIPALE = "Principale";
+    public static final String TYPE_MISSION_INTERMEDIAIRE = "Intermédiaire";
+
     private final Logger log = LoggerFactory.getLogger(WorkOrderAclService.class);
 
     private final AclUtilService aclUtilService;
@@ -202,6 +205,49 @@ public class WorkOrderAclService {
             if (!retainedLogins.contains(removedMatricule)) {
                 aclUtilService.revokeAllForSid(OBJECT_TYPE, wo.getId(), AclUtilService.SID_USER, removedMatricule);
             }
+        }
+    }
+
+    /**
+     * Type mission déduit du responsable mission :
+     *  - responsable = MANAGER de la société principale de l'affaire => "Principale"
+     *  - sinon => "Intermédiaire"
+     * Pas d'affaire ou pas de responsable => null.
+     * projectService injoignable ou donnée introuvable => fallback (valeur actuelle conservée).
+     */
+    @Transactional(readOnly = true)
+    public String resolveTypeMission(Long affaireId, Long responsableId, String fallback) {
+        if (affaireId == null || responsableId == null) {
+            return null;
+        }
+        try {
+            AffaireAclInfoDTO info = userContactRestClient.getAffaireAclInfo(affaireId);
+            Long societePrincipaleId = info != null ? info.getSocieteId() : null;
+            if (societePrincipaleId == null) {
+                societePrincipaleId = userContactRestClient.getSocieteId(affaireId);
+            }
+            if (societePrincipaleId == null) {
+                return fallback;
+            }
+
+            String matricule = userContactRestClient.getMatriculeByContactSocieteId(responsableId);
+            if (!StringUtils.hasText(matricule)) {
+                return fallback;
+            }
+            String matriculeNorm = matricule.trim().toLowerCase(Locale.ROOT);
+
+            List<String> managersPrincipale = userContactRestClient.getMatriculesToGrantPermission(ROLE_MANAGER, societePrincipaleId);
+            boolean estPrincipale =
+                managersPrincipale != null &&
+                    managersPrincipale
+                        .stream()
+                        .filter(StringUtils::hasText)
+                        .anyMatch(m -> m.trim().toLowerCase(Locale.ROOT).equals(matriculeNorm));
+
+            return estPrincipale ? TYPE_MISSION_PRINCIPALE : TYPE_MISSION_INTERMEDIAIRE;
+        } catch (RuntimeException e) {
+            log.warn("Unable to resolve typeMission for affaireId={} responsableId={}: {}", affaireId, responsableId, e.getMessage());
+            return fallback;
         }
     }
 

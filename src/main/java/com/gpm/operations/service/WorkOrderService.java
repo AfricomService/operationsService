@@ -76,6 +76,11 @@ public class WorkOrderService {
         // Verrou serveur : le responsable ne doit pas déjà être responsable d'un WO qui chevauche
         assertResponsableDisponible(workOrderDTO, null);
 
+        // Type mission calculé côté serveur à partir du responsable mission (valeur du client ignorée)
+        workOrderDTO.setTypeMission(
+            workOrderAclService.resolveTypeMission(workOrderDTO.getAffaireId(), workOrderDTO.getResponsableId(), null)
+        );
+
         WorkOrder workOrder = workOrderMapper.toEntity(workOrderDTO);
         workOrder.setCreatedBy(currentLogin);
         workOrder = workOrderRepository.save(workOrder);
@@ -107,6 +112,15 @@ public class WorkOrderService {
             assertResponsableDisponible(workOrderDTO, workOrderDTO.getId());
         }
 
+        // Type mission recalculé à chaque enregistrement (responsable ou affaire ont pu changer)
+        workOrderDTO.setTypeMission(
+            workOrderAclService.resolveTypeMission(
+                workOrderDTO.getAffaireId(),
+                workOrderDTO.getResponsableId(),
+                workOrderDTO.getTypeMission()
+            )
+        );
+
         WorkOrder workOrder = workOrderMapper.toEntity(workOrderDTO);
         workOrder = workOrderRepository.save(workOrder);
         workOrderAclService.applyAclForState(workOrder, workOrder.getStatut());
@@ -130,6 +144,15 @@ public class WorkOrderService {
             .findById(workOrderDTO.getId())
             .map(existingWorkOrder -> {
                 workOrderMapper.partialUpdate(existingWorkOrder, workOrderDTO);
+
+                // Recalcul sur l'état fusionné : toute valeur typeMission envoyée par le client est écrasée
+                existingWorkOrder.setTypeMission(
+                    workOrderAclService.resolveTypeMission(
+                        existingWorkOrder.getAffaireId(),
+                        existingWorkOrder.getResponsableId(),
+                        existingWorkOrder.getTypeMission()
+                    )
+                );
 
                 // Même verrou que update : on contrôle l'état résultant (après fusion des champs)
                 if (existingWorkOrder.getStatut() != StatutWO.Annule && existingWorkOrder.getStatut() != StatutWO.Fin) {
