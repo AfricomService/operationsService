@@ -65,5 +65,6 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, Long> {
         Pageable pageable
     );
 
+    List<WorkOrder> findByResponsableId(Long responsableId);
 
 }

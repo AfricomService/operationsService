@@ -2,15 +2,18 @@ package com.gpm.operations.service;
 
 import com.gpm.operations.domain.WorkOrder;
 import com.gpm.operations.domain.WorkOrderVehicule;
+import com.gpm.operations.domain.enumeration.StatutWO;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.repository.WorkOrderVehiculeRepository;
 import com.gpm.operations.service.dto.VehiculeConflictDTO;
 import com.gpm.operations.service.dto.WorkOrderVehiculeDTO;
 import com.gpm.operations.service.mapper.WorkOrderVehiculeMapper;
+import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 import java.time.ZonedDateTime;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -24,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class WorkOrderVehiculeService {
+
+    private static final String ENTITY_NAME = "operationsServiceWorkOrderVehicule";
 
     private final Logger log = LoggerFactory.getLogger(WorkOrderVehiculeService.class);
 
@@ -131,18 +136,26 @@ public class WorkOrderVehiculeService {
     }
 
     /**
-     * Vérifie si les véhicules donnés sont déjà affectés à un autre WorkOrder
-     * dont la mission n'est pas encore terminée (dateHeureFinPrev dans le futur).
+     * Vérifie si les véhicules donnés sont déjà affectés à un autre WorkOrder dont la période prévue
+     * CHEVAUCHE [debut, fin] : existant.debut < fin ET existant.fin > debut.
+     * Les work orders Annule / Fin et le work order courant (excludeWorkOrderId) sont ignorés.
      *
      * @param vehiculeIds les ids des véhicules à vérifier.
      * @param excludeWorkOrderId le work order courant à exclure (mode édition), peut être null.
-     * @return la liste des conflits détectés (vide si tous disponibles).
+     * @param debut début prévu du work order courant.
+     * @param fin fin prévue du work order courant.
+     * @return la liste des conflits détectés (vide si tous disponibles ou si les dates sont inconnues).
      */
     @Transactional(readOnly = true)
-    public List<VehiculeConflictDTO> findConflicts(List<Long> vehiculeIds, Long excludeWorkOrderId) {
-        log.debug("Request to check vehicule disponibilité : {}, exclude={}", vehiculeIds, excludeWorkOrderId);
+    public List<VehiculeConflictDTO> findConflicts(
+        List<Long> vehiculeIds,
+        Long excludeWorkOrderId,
+        ZonedDateTime debut,
+        ZonedDateTime fin
+    ) {
+        log.debug("Request to check vehicule disponibilité : {}, exclude={}, {} -> {}", vehiculeIds, excludeWorkOrderId, debut, fin);
 
-        if (vehiculeIds == null || vehiculeIds.isEmpty()) {
+        if (vehiculeIds == null || vehiculeIds.isEmpty() || debut == null || fin == null) {
             return List.of();
         }
 
@@ -159,25 +172,30 @@ public class WorkOrderVehiculeService {
             .stream()
             .collect(Collectors.toMap(WorkOrder::getId, wo -> wo));
 
-        ZonedDateTime now = ZonedDateTime.now();
         List<VehiculeConflictDTO> conflicts = new LinkedList<>();
 
         for (WorkOrderVehicule link : links) {
             WorkOrder wo = workOrdersById.get(link.getWorkOrderId());
 
-            if (wo == null || wo.getDateHeureFinPrev() == null) {
+            if (wo == null || wo.getDateHeureDebutPrev() == null || wo.getDateHeureFinPrev() == null) {
                 continue;
             }
             if (excludeWorkOrderId != null && excludeWorkOrderId.equals(wo.getId())) {
                 continue;
             }
-            if (wo.getDateHeureFinPrev().isAfter(now)) {
+            // Un work order annulé ou terminé ne bloque plus personne
+            if (wo.getStatut() == StatutWO.Annule || wo.getStatut() == StatutWO.Fin) {
+                continue;
+            }
+            // Chevauchement de périodes (bornes qui se touchent = pas de conflit)
+            if (wo.getDateHeureDebutPrev().isBefore(fin) && wo.getDateHeureFinPrev().isAfter(debut)) {
                 conflicts.add(
                     new VehiculeConflictDTO(
                         link.getVehiculeId(),
                         wo.getId(),
                         wo.getNumFicheIntervention(),
                         wo.getIdentifiantUnique(),
+                        wo.getDateHeureDebutPrev(),
                         wo.getDateHeureFinPrev()
                     )
                 );
@@ -199,9 +217,35 @@ public class WorkOrderVehiculeService {
         log.debug("Request to replace WorkOrderVehicules for workOrder : {}, {}", workOrderId, vehiculeIds);
         workOrderAclService.assertWrite(workOrderId);
 
+        List<Long> safeIds = vehiculeIds != null
+            ? vehiculeIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toCollection(LinkedList::new))
+            : new LinkedList<>();
+
+        // Verrou serveur : on revérifie le chevauchement avec les dates ENREGISTRÉES du work order
+        WorkOrder currentWo = workOrderRepository
+            .findById(workOrderId)
+            .orElseThrow(() -> new BadRequestAlertException("Work order introuvable", ENTITY_NAME, "idnotfound"));
+        List<VehiculeConflictDTO> conflicts = findConflicts(
+            safeIds,
+            workOrderId,
+            currentWo.getDateHeureDebutPrev(),
+            currentWo.getDateHeureFinPrev()
+        );
+        if (!conflicts.isEmpty()) {
+            String message = conflicts
+                .stream()
+                .map(c ->
+                    "Véhicule (id " + c.getVehiculeId() + ") déjà affecté au work order " +
+                        (c.getIdentifiantUnique() != null ? c.getIdentifiantUnique() : c.getWorkOrderId()) +
+                        " du " + c.getDateHeureDebutPrev() + " au " + c.getDateHeureFinPrev() + "."
+                )
+                .collect(Collectors.joining("\n"));
+            throw new BadRequestAlertException(message, ENTITY_NAME, "vehiculeindisponible");
+        }
+
         workOrderVehiculeRepository.deleteByWorkOrderId(workOrderId);
 
-        List<WorkOrderVehicule> entities = vehiculeIds
+        List<WorkOrderVehicule> entities = safeIds
             .stream()
             .map(vehiculeId -> new WorkOrderVehicule().workOrderId(workOrderId).vehiculeId(vehiculeId))
             .collect(Collectors.toCollection(LinkedList::new));

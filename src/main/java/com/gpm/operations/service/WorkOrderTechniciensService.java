@@ -2,11 +2,13 @@ package com.gpm.operations.service;
 
 import com.gpm.operations.domain.WorkOrder;
 import com.gpm.operations.domain.WorkOrderTechniciens;
+import com.gpm.operations.domain.enumeration.StatutWO;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.repository.WorkOrderTechniciensRepository;
 import com.gpm.operations.service.dto.TechnicienConflictDTO;
 import com.gpm.operations.service.dto.WorkOrderTechniciensDTO;
 import com.gpm.operations.service.mapper.WorkOrderTechniciensMapper;
+import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 
 import java.time.ZonedDateTime;
 import java.util.Collections;
@@ -29,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class WorkOrderTechniciensService {
+
+    private static final String ENTITY_NAME = "operationsServiceWorkOrderTechniciens";
 
     private final Logger log = LoggerFactory.getLogger(WorkOrderTechniciensService.class);
 
@@ -140,18 +144,26 @@ public class WorkOrderTechniciensService {
     }
 
     /**
-     * Vérifie si les techniciens donnés sont déjà affectés à un autre WorkOrder
-     * dont la mission n'est pas encore terminée (dateHeureFinPrev dans le futur).
+     * Vérifie si les techniciens donnés sont déjà affectés à un autre WorkOrder dont la période prévue
+     * CHEVAUCHE [debut, fin] : existant.debut < fin ET existant.fin > debut.
+     * Les work orders Annule / Fin et le work order courant (excludeWorkOrderId) sont ignorés.
      *
      * @param contactSocieteIds les ids des techniciens à vérifier.
      * @param excludeWorkOrderId le work order courant à exclure (mode édition), peut être null.
-     * @return la liste des conflits détectés (vide si tous disponibles).
+     * @param debut début prévu du work order courant.
+     * @param fin fin prévue du work order courant.
+     * @return la liste des conflits détectés (vide si tous disponibles ou si les dates sont inconnues).
      */
     @Transactional(readOnly = true)
-    public List<TechnicienConflictDTO> findConflicts(List<Long> contactSocieteIds, Long excludeWorkOrderId) {
-        log.debug("Request to check technicien disponibilité : {}, exclude={}", contactSocieteIds, excludeWorkOrderId);
+    public List<TechnicienConflictDTO> findConflicts(
+        List<Long> contactSocieteIds,
+        Long excludeWorkOrderId,
+        ZonedDateTime debut,
+        ZonedDateTime fin
+    ) {
+        log.debug("Request to check technicien disponibilité : {}, exclude={}, {} -> {}", contactSocieteIds, excludeWorkOrderId, debut, fin);
 
-        if (contactSocieteIds == null || contactSocieteIds.isEmpty()) {
+        if (contactSocieteIds == null || contactSocieteIds.isEmpty() || debut == null || fin == null) {
             return List.of();
         }
 
@@ -168,27 +180,31 @@ public class WorkOrderTechniciensService {
             .stream()
             .collect(Collectors.toMap(WorkOrder::getId, wo -> wo));
 
-        ZonedDateTime now = ZonedDateTime.now();
         List<TechnicienConflictDTO> conflicts = new LinkedList<>();
 
         for (WorkOrderTechniciens link : links) {
             WorkOrder wo = workOrdersById.get(link.getWorkOrderId());
 
-            if (wo == null || wo.getDateHeureFinPrev() == null) {
+            if (wo == null || wo.getDateHeureDebutPrev() == null || wo.getDateHeureFinPrev() == null) {
                 continue;
             }
             // Ignore le work order courant (mode édition)
             if (excludeWorkOrderId != null && excludeWorkOrderId.equals(wo.getId())) {
                 continue;
             }
-            // Mission pas encore terminée => conflit
-            if (wo.getDateHeureFinPrev().isAfter(now)) {
+            // Un work order annulé ou terminé ne bloque plus personne
+            if (wo.getStatut() == StatutWO.Annule || wo.getStatut() == StatutWO.Fin) {
+                continue;
+            }
+            // Chevauchement de périodes (bornes qui se touchent = pas de conflit)
+            if (wo.getDateHeureDebutPrev().isBefore(fin) && wo.getDateHeureFinPrev().isAfter(debut)) {
                 conflicts.add(
                     new TechnicienConflictDTO(
                         link.getContactSocieteId(),
                         wo.getId(),
                         wo.getNumFicheIntervention(),
                         wo.getIdentifiantUnique(),
+                        wo.getDateHeureDebutPrev(),
                         wo.getDateHeureFinPrev()
                     )
                 );
@@ -212,6 +228,28 @@ public class WorkOrderTechniciensService {
 
         List<Long> safeContactIds = contactSocieteIds != null ? contactSocieteIds : Collections.emptyList();
         Set<Long> newIdSet = safeContactIds.stream().filter(Objects::nonNull).collect(Collectors.toSet());
+
+        // Verrou serveur : on revérifie le chevauchement avec les dates ENREGISTRÉES du work order
+        WorkOrder currentWo = workOrderRepository
+            .findById(workOrderId)
+            .orElseThrow(() -> new BadRequestAlertException("Work order introuvable", ENTITY_NAME, "idnotfound"));
+        List<TechnicienConflictDTO> conflicts = findConflicts(
+            new LinkedList<>(newIdSet),
+            workOrderId,
+            currentWo.getDateHeureDebutPrev(),
+            currentWo.getDateHeureFinPrev()
+        );
+        if (!conflicts.isEmpty()) {
+            String message = conflicts
+                .stream()
+                .map(c ->
+                    "Technicien (contact n°" + c.getContactSocieteId() + ") déjà affecté au work order " +
+                        (c.getIdentifiantUnique() != null ? c.getIdentifiantUnique() : c.getWorkOrderId()) +
+                        " du " + c.getDateHeureDebutPrev() + " au " + c.getDateHeureFinPrev() + "."
+                )
+                .collect(Collectors.joining("\n"));
+            throw new BadRequestAlertException(message, ENTITY_NAME, "technicienindisponible");
+        }
         List<Long> removedContactIds = workOrderTechniciensRepository
             .findByWorkOrderId(workOrderId)
             .stream()
