@@ -5,10 +5,12 @@ import com.gpm.operations.domain.enumeration.WorkOrderEvent;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.service.WorkOrderService;
 import com.gpm.operations.service.WorkOrderStateService;
+import com.gpm.operations.service.dto.TechnicienConflictDTO;
 import com.gpm.operations.service.dto.WorkOrderDTO;
 import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -19,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import com.gpm.operations.service.dto.MissionLineDTO;
 import com.gpm.operations.service.dto.StartExecutionDTO;
@@ -171,6 +174,21 @@ public class WorkOrderResource {
         Page<WorkOrderDTO> page = workOrderService.findAllByStatut(pageable, statut, clientId, search, affaireIds);
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(ServletUriComponentsBuilder.fromCurrentRequest(), page);
         return ResponseEntity.ok().headers(headers).body(page.getContent());
+    }
+
+    /**
+     * {@code GET  /work-orders/check-disponibilite-responsable} : le responsable est-il déjà responsable mission
+     * d'un autre work order dont la période prévue chevauche [dateHeureDebutPrev, dateHeureFinPrev] ?
+     */
+    @GetMapping("/work-orders/check-disponibilite-responsable")
+    public List<TechnicienConflictDTO> checkDisponibiliteResponsable(
+        @RequestParam Long responsableId,
+        @RequestParam(required = false) Long excludeWorkOrderId,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) ZonedDateTime dateHeureDebutPrev,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) ZonedDateTime dateHeureFinPrev
+    ) {
+        log.debug("REST request to check responsable disponibilité : {}, exclude={}", responsableId, excludeWorkOrderId);
+        return workOrderService.findResponsableConflicts(responsableId, excludeWorkOrderId, dateHeureDebutPrev, dateHeureFinPrev);
     }
 
     /**

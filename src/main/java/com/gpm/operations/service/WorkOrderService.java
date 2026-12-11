@@ -6,8 +6,12 @@ import com.gpm.operations.domain.enumeration.StatutWO;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.security.AuthoritiesConstants;
 import com.gpm.operations.security.SecurityUtils;
+import com.gpm.operations.service.dto.TechnicienConflictDTO;
 import com.gpm.operations.service.dto.WorkOrderDTO;
 import com.gpm.operations.service.mapper.WorkOrderMapper;
+import com.gpm.operations.web.rest.errors.BadRequestAlertException;
+import java.time.ZonedDateTime;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -69,6 +73,14 @@ public class WorkOrderService {
         workOrderDTO.setStatut(StatutWO.Creation);
         workOrderDTO.setCreatedBy(currentLogin);
 
+        // Verrou serveur : le responsable ne doit pas déjà être responsable d'un WO qui chevauche
+        assertResponsableDisponible(workOrderDTO, null);
+
+        // Type mission calculé côté serveur à partir du responsable mission (valeur du client ignorée)
+        workOrderDTO.setTypeMission(
+            workOrderAclService.resolveTypeMission(workOrderDTO.getAffaireId(), workOrderDTO.getResponsableId(), null)
+        );
+
         WorkOrder workOrder = workOrderMapper.toEntity(workOrderDTO);
         workOrder.setCreatedBy(currentLogin);
         workOrder = workOrderRepository.save(workOrder);
@@ -95,6 +107,20 @@ public class WorkOrderService {
             .orElseThrow(() -> new IllegalArgumentException("WorkOrder not found: " + workOrderDTO.getId()));
         workOrderDTO.setStatut(currentStatut);
 
+        // Un WO annulé ou terminé ne réserve plus personne : pas de contrôle
+        if (currentStatut != StatutWO.Annule && currentStatut != StatutWO.Fin) {
+            assertResponsableDisponible(workOrderDTO, workOrderDTO.getId());
+        }
+
+        // Type mission recalculé à chaque enregistrement (responsable ou affaire ont pu changer)
+        workOrderDTO.setTypeMission(
+            workOrderAclService.resolveTypeMission(
+                workOrderDTO.getAffaireId(),
+                workOrderDTO.getResponsableId(),
+                workOrderDTO.getTypeMission()
+            )
+        );
+
         WorkOrder workOrder = workOrderMapper.toEntity(workOrderDTO);
         workOrder = workOrderRepository.save(workOrder);
         workOrderAclService.applyAclForState(workOrder, workOrder.getStatut());
@@ -118,6 +144,21 @@ public class WorkOrderService {
             .findById(workOrderDTO.getId())
             .map(existingWorkOrder -> {
                 workOrderMapper.partialUpdate(existingWorkOrder, workOrderDTO);
+
+                // Recalcul sur l'état fusionné : toute valeur typeMission envoyée par le client est écrasée
+                existingWorkOrder.setTypeMission(
+                    workOrderAclService.resolveTypeMission(
+                        existingWorkOrder.getAffaireId(),
+                        existingWorkOrder.getResponsableId(),
+                        existingWorkOrder.getTypeMission()
+                    )
+                );
+
+                // Même verrou que update : on contrôle l'état résultant (après fusion des champs)
+                if (existingWorkOrder.getStatut() != StatutWO.Annule && existingWorkOrder.getStatut() != StatutWO.Fin) {
+                    WorkOrderDTO merged = workOrderMapper.toDto(existingWorkOrder);
+                    assertResponsableDisponible(merged, existingWorkOrder.getId());
+                }
 
                 return existingWorkOrder;
             })
@@ -232,6 +273,75 @@ public class WorkOrderService {
     @Transactional(readOnly = true)
     public void assertCanChangeStatut(Long id) {
         workOrderAclService.assertWrite(id);
+    }
+
+    /**
+     * Le responsable est-il déjà responsable mission d'un autre WorkOrder dont la période prévue
+     * CHEVAUCHE [debut, fin] ? existant.debut < fin ET existant.fin > debut.
+     * Ignore le WO courant, ainsi que les WO Annule et Fin.
+     */
+    @Transactional(readOnly = true)
+    public List<TechnicienConflictDTO> findResponsableConflicts(
+        Long responsableId,
+        Long excludeWorkOrderId,
+        ZonedDateTime debut,
+        ZonedDateTime fin
+    ) {
+        log.debug("Request to check responsable disponibilité : {}, exclude={}, {} -> {}", responsableId, excludeWorkOrderId, debut, fin);
+
+        if (responsableId == null || debut == null || fin == null) {
+            return List.of();
+        }
+
+        List<TechnicienConflictDTO> conflicts = new LinkedList<>();
+
+        for (WorkOrder wo : workOrderRepository.findByResponsableId(responsableId)) {
+            if (wo.getDateHeureDebutPrev() == null || wo.getDateHeureFinPrev() == null) {
+                continue;
+            }
+            if (excludeWorkOrderId != null && excludeWorkOrderId.equals(wo.getId())) {
+                continue;
+            }
+            if (wo.getStatut() == StatutWO.Annule || wo.getStatut() == StatutWO.Fin) {
+                continue;
+            }
+            if (wo.getDateHeureDebutPrev().isBefore(fin) && wo.getDateHeureFinPrev().isAfter(debut)) {
+                conflicts.add(
+                    new TechnicienConflictDTO(
+                        responsableId,
+                        wo.getId(),
+                        wo.getNumFicheIntervention(),
+                        wo.getIdentifiantUnique(),
+                        wo.getDateHeureDebutPrev(),
+                        wo.getDateHeureFinPrev()
+                    )
+                );
+            }
+        }
+
+        return conflicts;
+    }
+
+    private void assertResponsableDisponible(WorkOrderDTO dto, Long excludeWorkOrderId) {
+        if (dto.getResponsableId() == null) {
+            return;
+        }
+        List<TechnicienConflictDTO> conflicts = findResponsableConflicts(
+            dto.getResponsableId(),
+            excludeWorkOrderId,
+            dto.getDateHeureDebutPrev(),
+            dto.getDateHeureFinPrev()
+        );
+        if (!conflicts.isEmpty()) {
+            TechnicienConflictDTO c = conflicts.get(0);
+            throw new BadRequestAlertException(
+                "Ce responsable est déjà responsable mission du work order " +
+                    (c.getIdentifiantUnique() != null ? c.getIdentifiantUnique() : c.getWorkOrderId()) +
+                    " du " + c.getDateHeureDebutPrev() + " au " + c.getDateHeureFinPrev() + ".",
+                "operationsServiceWorkOrder",
+                "responsableindisponible"
+            );
+        }
     }
 
     private WorkOrderDTO withPermissions(WorkOrderDTO dto) {

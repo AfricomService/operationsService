@@ -12,6 +12,7 @@ public class RessourceConflictDTO implements Serializable {
     private Long workOrderId;
     private String numFicheIntervention;
     private String identifiantUnique;
+    private ZonedDateTime dateHeureDebutPrev;
     private ZonedDateTime dateHeureFinPrev;
 
     public RessourceConflictDTO() {}
@@ -21,12 +22,14 @@ public class RessourceConflictDTO implements Serializable {
         Long workOrderId,
         String numFicheIntervention,
         String identifiantUnique,
+        ZonedDateTime dateHeureDebutPrev,
         ZonedDateTime dateHeureFinPrev
     ) {
         this.ressourceId = ressourceId;
         this.workOrderId = workOrderId;
         this.numFicheIntervention = numFicheIntervention;
         this.identifiantUnique = identifiantUnique;
+        this.dateHeureDebutPrev = dateHeureDebutPrev;
         this.dateHeureFinPrev = dateHeureFinPrev;
     }
 
@@ -41,6 +44,9 @@ public class RessourceConflictDTO implements Serializable {
 
     public String getIdentifiantUnique() { return identifiantUnique; }
     public void setIdentifiantUnique(String identifiantUnique) { this.identifiantUnique = identifiantUnique; }
+
+    public ZonedDateTime getDateHeureDebutPrev() { return dateHeureDebutPrev; }
+    public void setDateHeureDebutPrev(ZonedDateTime dateHeureDebutPrev) { this.dateHeureDebutPrev = dateHeureDebutPrev; }
 
     public ZonedDateTime getDateHeureFinPrev() { return dateHeureFinPrev; }
     public void setDateHeureFinPrev(ZonedDateTime dateHeureFinPrev) { this.dateHeureFinPrev = dateHeureFinPrev; }

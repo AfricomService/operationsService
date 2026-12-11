@@ -7,12 +7,14 @@ import com.gpm.operations.service.dto.WorkOrderRessourceDTO;
 import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tech.jhipster.web.util.HeaderUtil;
@@ -131,15 +133,23 @@ public class WorkOrderRessourceResource {
 
     /**
      * {@code GET /work-order-ressources/check-disponibilite} : vérifie si des ressources sont
-     * déjà affectées à un work order en cours (dateHeureFinPrev non dépassée).
+     * déjà affectées à un autre work order dont la période prévue chevauche [dateHeureDebutPrev, dateHeureFinPrev].
      */
     @GetMapping("/work-order-ressources/check-disponibilite")
     public List<RessourceConflictDTO> checkDisponibilite(
         @RequestParam List<Long> ressourceIds,
-        @RequestParam(required = false) Long excludeWorkOrderId
+        @RequestParam(required = false) Long excludeWorkOrderId,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) ZonedDateTime dateHeureDebutPrev,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) ZonedDateTime dateHeureFinPrev
     ) {
-        log.debug("REST request to check disponibilité : {}, exclude={}", ressourceIds, excludeWorkOrderId);
-        return workOrderRessourceService.findConflicts(ressourceIds, excludeWorkOrderId);
+        log.debug(
+            "REST request to check disponibilité : {}, exclude={}, {} -> {}",
+            ressourceIds,
+            excludeWorkOrderId,
+            dateHeureDebutPrev,
+            dateHeureFinPrev
+        );
+        return workOrderRessourceService.findConflicts(ressourceIds, excludeWorkOrderId, dateHeureDebutPrev, dateHeureFinPrev);
     }
 
     /**

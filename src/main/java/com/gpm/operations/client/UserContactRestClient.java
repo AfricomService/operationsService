@@ -21,8 +21,11 @@ public interface UserContactRestClient {
     @GetMapping("/api/matricule/{contactSocieteId}")
     String getMatriculeByContactSocieteId(@PathVariable("contactSocieteId") Long contactSocieteId);
 
-    @GetMapping("/api//clients-code/{id}")
+    @GetMapping("/api/clients-code/{id}")
     String getClientCode(@PathVariable("id") Long id);
+
+    @GetMapping("/api/clients/codes-by-login")
+    List<String> getClientCodesByLogin(@RequestParam("login") String login);
 
     @PostMapping("/api/matricules")
     List<String> getMatriculesByContactSocieteIds(@RequestBody List<Long> contactSocieteIds);

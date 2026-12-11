@@ -2,15 +2,18 @@ package com.gpm.operations.service;
 
 import com.gpm.operations.domain.WorkOrder;
 import com.gpm.operations.domain.WorkOrderRessource;
+import com.gpm.operations.domain.enumeration.StatutWO;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.repository.WorkOrderRessourceRepository;
 import com.gpm.operations.service.dto.RessourceConflictDTO;
 import com.gpm.operations.service.dto.WorkOrderRessourceDTO;
 import com.gpm.operations.service.mapper.WorkOrderRessourceMapper;
+import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 import java.time.ZonedDateTime;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -24,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class WorkOrderRessourceService {
+
+    private static final String ENTITY_NAME = "operationsServiceWorkOrderRessource";
 
     private final Logger log = LoggerFactory.getLogger(WorkOrderRessourceService.class);
 
@@ -131,18 +136,26 @@ public class WorkOrderRessourceService {
     }
 
     /**
-     * Vérifie si les ressources données sont déjà affectées à un autre WorkOrder
-     * dont la mission n'est pas encore terminée (dateHeureFinPrev dans le futur).
+     * Vérifie si les ressources données sont déjà affectées à un autre WorkOrder dont la période prévue
+     * CHEVAUCHE [debut, fin] : existant.debut < fin ET existant.fin > debut.
+     * Les work orders Annule / Fin et le work order courant (excludeWorkOrderId) sont ignorés.
      *
      * @param ressourceIds les ids des ressources à vérifier.
      * @param excludeWorkOrderId le work order courant à exclure (mode édition), peut être null.
-     * @return la liste des conflits détectés (vide si toutes disponibles).
+     * @param debut début prévu du work order courant.
+     * @param fin fin prévue du work order courant.
+     * @return la liste des conflits détectés (vide si toutes disponibles ou si les dates sont inconnues).
      */
     @Transactional(readOnly = true)
-    public List<RessourceConflictDTO> findConflicts(List<Long> ressourceIds, Long excludeWorkOrderId) {
-        log.debug("Request to check ressource disponibilité : {}, exclude={}", ressourceIds, excludeWorkOrderId);
+    public List<RessourceConflictDTO> findConflicts(
+        List<Long> ressourceIds,
+        Long excludeWorkOrderId,
+        ZonedDateTime debut,
+        ZonedDateTime fin
+    ) {
+        log.debug("Request to check ressource disponibilité : {}, exclude={}, {} -> {}", ressourceIds, excludeWorkOrderId, debut, fin);
 
-        if (ressourceIds == null || ressourceIds.isEmpty()) {
+        if (ressourceIds == null || ressourceIds.isEmpty() || debut == null || fin == null) {
             return List.of();
         }
 
@@ -159,25 +172,28 @@ public class WorkOrderRessourceService {
             .stream()
             .collect(Collectors.toMap(WorkOrder::getId, wo -> wo));
 
-        ZonedDateTime now = ZonedDateTime.now();
         List<RessourceConflictDTO> conflicts = new LinkedList<>();
 
         for (WorkOrderRessource link : links) {
             WorkOrder wo = workOrdersById.get(link.getWorkOrderId());
 
-            if (wo == null || wo.getDateHeureFinPrev() == null) {
+            if (wo == null || wo.getDateHeureDebutPrev() == null || wo.getDateHeureFinPrev() == null) {
                 continue;
             }
             if (excludeWorkOrderId != null && excludeWorkOrderId.equals(wo.getId())) {
                 continue;
             }
-            if (wo.getDateHeureFinPrev().isAfter(now)) {
+            if (wo.getStatut() == StatutWO.Annule || wo.getStatut() == StatutWO.Fin) {
+                continue;
+            }
+            if (wo.getDateHeureDebutPrev().isBefore(fin) && wo.getDateHeureFinPrev().isAfter(debut)) {
                 conflicts.add(
                     new RessourceConflictDTO(
                         link.getRessourceId(),
                         wo.getId(),
                         wo.getNumFicheIntervention(),
                         wo.getIdentifiantUnique(),
+                        wo.getDateHeureDebutPrev(),
                         wo.getDateHeureFinPrev()
                     )
                 );
@@ -199,9 +215,35 @@ public class WorkOrderRessourceService {
         log.debug("Request to replace WorkOrderRessources for workOrder : {}, {}", workOrderId, ressourceIds);
         workOrderAclService.assertWrite(workOrderId);
 
+        List<Long> safeIds = ressourceIds != null
+            ? ressourceIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toCollection(LinkedList::new))
+            : new LinkedList<>();
+
+        // Verrou serveur : on revérifie le chevauchement avec les dates ENREGISTRÉES du work order
+        WorkOrder currentWo = workOrderRepository
+            .findById(workOrderId)
+            .orElseThrow(() -> new BadRequestAlertException("Work order introuvable", ENTITY_NAME, "idnotfound"));
+        List<RessourceConflictDTO> conflicts = findConflicts(
+            safeIds,
+            workOrderId,
+            currentWo.getDateHeureDebutPrev(),
+            currentWo.getDateHeureFinPrev()
+        );
+        if (!conflicts.isEmpty()) {
+            String message = conflicts
+                .stream()
+                .map(c ->
+                    "Ressource (id " + c.getRessourceId() + ") déjà affectée au work order " +
+                        (c.getIdentifiantUnique() != null ? c.getIdentifiantUnique() : c.getWorkOrderId()) +
+                        " du " + c.getDateHeureDebutPrev() + " au " + c.getDateHeureFinPrev() + "."
+                )
+                .collect(Collectors.joining("\n"));
+            throw new BadRequestAlertException(message, ENTITY_NAME, "ressourceindisponible");
+        }
+
         workOrderRessourceRepository.deleteByWorkOrderId(workOrderId);
 
-        List<WorkOrderRessource> entities = ressourceIds
+        List<WorkOrderRessource> entities = safeIds
             .stream()
             .map(ressourceId -> new WorkOrderRessource().workOrderId(workOrderId).ressourceId(ressourceId))
             .collect(Collectors.toCollection(LinkedList::new));

@@ -7,12 +7,14 @@ import com.gpm.operations.service.dto.WorkOrderTechniciensDTO;
 import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tech.jhipster.web.util.HeaderUtil;
@@ -178,10 +180,18 @@ public class WorkOrderTechniciensResource {
     @GetMapping("/work-order-techniciens/check-disponibilite")
     public List<TechnicienConflictDTO> checkDisponibilite(
         @RequestParam List<Long> contactSocieteIds,
-        @RequestParam(required = false) Long excludeWorkOrderId
+        @RequestParam(required = false) Long excludeWorkOrderId,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) ZonedDateTime dateHeureDebutPrev,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) ZonedDateTime dateHeureFinPrev
     ) {
-        log.debug("REST request to check disponibilité : {}, exclude={}", contactSocieteIds, excludeWorkOrderId);
-        return workOrderTechniciensService.findConflicts(contactSocieteIds, excludeWorkOrderId);
+        log.debug(
+            "REST request to check disponibilité : {}, exclude={}, {} -> {}",
+            contactSocieteIds,
+            excludeWorkOrderId,
+            dateHeureDebutPrev,
+            dateHeureFinPrev
+        );
+        return workOrderTechniciensService.findConflicts(contactSocieteIds, excludeWorkOrderId, dateHeureDebutPrev, dateHeureFinPrev);
     }
 
     /**
