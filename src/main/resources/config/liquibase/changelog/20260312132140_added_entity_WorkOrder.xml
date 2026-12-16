@@ -128,6 +128,9 @@
             <column name="societe_executrice" type="bigint">
                 <constraints nullable="true" />
             </column>
+            <column name="besoin_client" type="varchar(255)">
+                <constraints nullable="true" />
+            </column>
             <!-- jhipster-needle-liquibase-add-column - JHipster will add columns here -->
         </createTable>
         <dropDefaultValue tableName="work_order" columnName="date_heure_debut_prev" columnDataType="${datetimeType}"/>
@@ -193,6 +196,7 @@
             <column name="valideur" type="numeric"/>
             <column name="type_mission" type="string"/>
             <column name="societe_executrice" type="numeric"/>
+            <column name="besoin_client" type="string"/>
             <!-- jhipster-needle-liquibase-add-loadcolumn - JHipster (and/or extensions) can add load columns here -->
         </loadData>
     </changeSet>
