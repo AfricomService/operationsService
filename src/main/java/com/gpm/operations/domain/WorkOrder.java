@@ -159,6 +159,9 @@ public class WorkOrder implements Serializable {
     @Column(name = "societe_executrice")
     private Long societeExecutrice;
 
+    @Column(name = "besoin_client")
+    private String besoinClient;
+
     // jhipster-needle-entity-add-field - JHipster will add fields here
 
     public Long getId() {
@@ -668,6 +671,19 @@ public class WorkOrder implements Serializable {
         this.societeExecutrice = societeExecutrice;
     }
 
+    public String getBesoinClient() {
+        return this.besoinClient;
+    }
+
+    public WorkOrder besoinClient(String besoinClient) {
+        this.setBesoinClient(besoinClient);
+        return this;
+    }
+
+    public void setBesoinClient(String besoinClient) {
+        this.besoinClient = besoinClient;
+    }
+
     // jhipster-needle-entity-add-getters-setters - JHipster will add getters and setters here
 
     @Override
@@ -730,6 +746,7 @@ public class WorkOrder implements Serializable {
             ", valideur=" + getValideur() +
             ", typeMission='" + getTypeMission() + "'" +
             ", societeExecutrice=" + getSocieteExecutrice() +
+            ", besoinClient='" + getBesoinClient() + "'" +
             "}";
     }
 }

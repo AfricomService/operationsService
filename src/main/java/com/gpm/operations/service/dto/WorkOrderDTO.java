@@ -133,6 +133,9 @@ public class WorkOrderDTO implements Serializable {
 
     private Long societeExecutrice;
 
+    @Size(max = 2000)
+    private String besoinClient;
+
     public Long getId() {
         return id;
     }
@@ -445,6 +448,14 @@ public class WorkOrderDTO implements Serializable {
         this.societeExecutrice = societeExecutrice;
     }
 
+    public String getBesoinClient() {
+        return besoinClient;
+    }
+
+    public void setBesoinClient(String besoinClient) {
+        this.besoinClient = besoinClient;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -509,6 +520,7 @@ public class WorkOrderDTO implements Serializable {
             ", valideur=" + getValideur() +
             ", typeMission='" + getTypeMission() + "'" +
             ", societeExecutrice=" + getSocieteExecutrice() +
+            ", besoinClient='" + getBesoinClient() + "'" +
             "}";
     }
 }
