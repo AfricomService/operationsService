@@ -169,6 +169,10 @@
     {
       "fieldName": "societeExecutrice",
       "fieldType": "Long"
+    },
+    {
+      "fieldName": "besoinClient",
+      "fieldType": "String"
     }
   ],
   "fluentMethods": true,
