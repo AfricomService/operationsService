@@ -2,17 +2,22 @@ package com.gpm.operations.domain;
 
 import java.io.Serializable;
 import java.math.BigDecimal;
+import com.vladmihalcea.hibernate.type.json.JsonBinaryType;
 import java.time.ZonedDateTime;
+import java.util.Map;
 import javax.persistence.*;
 import javax.validation.constraints.*;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
+import org.hibernate.annotations.Type;
+import org.hibernate.annotations.TypeDef;
 
 /**
  * A DemandeEspece.
  */
 @Entity
 @Table(name = "demande_espece")
+@TypeDef(name = "jsonb", typeClass = JsonBinaryType.class)
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class DemandeEspece implements Serializable {
 
@@ -24,11 +29,12 @@ public class DemandeEspece implements Serializable {
     @Column(name = "id")
     private Long id;
 
-    @Column(name = "montant", precision = 21, scale = 2)
+    @Column(name = "montant", precision = 21, scale = 3)
     private BigDecimal montant;
 
-    @Column(name = "motif")
-    private String motif;
+    @Type(type = "jsonb")
+    @Column(columnDefinition = "jsonb", name = "motif")
+    private Map<String, Object> motif;
 
     @NotNull
     @Column(name = "beneficiaire_id", nullable = false)
@@ -72,16 +78,16 @@ public class DemandeEspece implements Serializable {
         this.montant = montant;
     }
 
-    public String getMotif() {
+    public Map<String, Object> getMotif() {
         return this.motif;
     }
 
-    public DemandeEspece motif(String motif) {
+    public DemandeEspece motif(Map<String, Object> motif) {
         this.setMotif(motif);
         return this;
     }
 
-    public void setMotif(String motif) {
+    public void setMotif(Map<String, Object> motif) {
         this.motif = motif;
     }
 

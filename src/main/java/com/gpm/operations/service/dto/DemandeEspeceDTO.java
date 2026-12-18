@@ -3,6 +3,7 @@ package com.gpm.operations.service.dto;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Objects;
 import javax.validation.constraints.*;
 
@@ -17,9 +18,8 @@ public class DemandeEspeceDTO implements Serializable {
     @DecimalMin(value = "0.001")
     private BigDecimal montant;
 
-    @NotBlank
-    @Size(max = 255)
-    private String motif;
+    @NotEmpty
+    private Map<String, Object> motif;
 
     @NotNull
     private Long beneficiaireId;
@@ -47,11 +47,11 @@ public class DemandeEspeceDTO implements Serializable {
         this.montant = montant;
     }
 
-    public String getMotif() {
+    public Map<String, Object> getMotif() {
         return motif;
     }
 
-    public void setMotif(String motif) {
+    public void setMotif(Map<String, Object> motif) {
         this.motif = motif;
     }
 

@@ -167,6 +167,19 @@ public class DemandeEspeceResource {
     }
 
     /**
+     * {@code PUT  /demande-especes/:id/valider} : passe la demande au statut VALIDER.
+     */
+    @PutMapping("/demande-especes/{id}/valider")
+    public ResponseEntity<DemandeEspeceDTO> validerDemandeEspece(@PathVariable Long id) {
+        log.debug("REST request to validate DemandeEspece : {}", id);
+        DemandeEspeceDTO result = demandeEspeceService.valider(id);
+        return ResponseEntity
+            .ok()
+            .headers(HeaderUtil.createEntityUpdateAlert(applicationName, true, ENTITY_NAME, id.toString()))
+            .body(result);
+    }
+
+    /**
      * {@code DELETE  /demande-especes/:id} : delete the "id" demandeEspece.
      *
      * @param id the id of the demandeEspeceDTO to delete.

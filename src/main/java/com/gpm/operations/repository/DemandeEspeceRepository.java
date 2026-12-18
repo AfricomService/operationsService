@@ -13,4 +13,7 @@ import java.util.List;
 @Repository
 public interface DemandeEspeceRepository extends JpaRepository<DemandeEspece, Long> {
     List<DemandeEspece> findByWorkOrderIdOrderByDateDesc(Long workOrderId);
+
+    /** Demandes d'un work order, hors statut donné (ex. ANNULE), de la plus récente à la plus ancienne. */
+    List<DemandeEspece> findByWorkOrderIdAndStatutNotOrderByDateDesc(Long workOrderId, String statut);
 }

@@ -1,15 +1,19 @@
 package com.gpm.operations.service;
 
 import com.gpm.operations.domain.DemandeEspece;
+import com.gpm.operations.domain.MotifDemandeEspece;
 import com.gpm.operations.repository.DemandeEspeceRepository;
+import com.gpm.operations.repository.MotifDemandeEspeceRepository;
 import com.gpm.operations.security.AuthoritiesConstants;
 import com.gpm.operations.security.SecurityUtils;
 import com.gpm.operations.service.dto.DemandeEspeceDTO;
 import com.gpm.operations.service.mapper.DemandeEspeceMapper;
 import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -26,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class DemandeEspeceService {
 
     public static final String STATUT_EN_COURS = "ENCOURS";
+    public static final String STATUT_ANNULE = "ANNULE";
+    public static final String STATUT_VALIDE = "VALIDE";
     private static final String ROLE_CLIENT = "ROLE_CLIENT";
     private static final String ENTITY_NAME = "operationsServiceDemandeEspece";
 
@@ -37,14 +43,18 @@ public class DemandeEspeceService {
 
     private final WorkOrderAclService workOrderAclService;
 
+    private final MotifDemandeEspeceRepository motifDemandeEspeceRepository;
+
     public DemandeEspeceService(
         DemandeEspeceRepository demandeEspeceRepository,
         DemandeEspeceMapper demandeEspeceMapper,
-        WorkOrderAclService workOrderAclService
+        WorkOrderAclService workOrderAclService,
+        MotifDemandeEspeceRepository motifDemandeEspeceRepository
     ) {
         this.demandeEspeceRepository = demandeEspeceRepository;
         this.demandeEspeceMapper = demandeEspeceMapper;
         this.workOrderAclService = workOrderAclService;
+        this.motifDemandeEspeceRepository = motifDemandeEspeceRepository;
     }
 
     /**
@@ -58,6 +68,7 @@ public class DemandeEspeceService {
         demandeEspeceDTO.setId(null);
         demandeEspeceDTO.setStatut(STATUT_EN_COURS);
         demandeEspeceDTO.setDate(ZonedDateTime.now());
+        demandeEspeceDTO.setMotif(resolveMotif(demandeEspeceDTO.getMotif()));
 
         DemandeEspece demandeEspece = demandeEspeceMapper.toEntity(demandeEspeceDTO);
         demandeEspece = demandeEspeceRepository.save(demandeEspece);
@@ -78,7 +89,7 @@ public class DemandeEspeceService {
         assertEnCours(existing);
 
         existing.setMontant(demandeEspeceDTO.getMontant());
-        existing.setMotif(demandeEspeceDTO.getMotif());
+        existing.setMotif(resolveMotif(demandeEspeceDTO.getMotif()));
         existing.setBeneficiaireId(demandeEspeceDTO.getBeneficiaireId());
 
         return demandeEspeceMapper.toDto(demandeEspeceRepository.save(existing));
@@ -98,6 +109,9 @@ public class DemandeEspeceService {
                 demandeEspeceDTO.setWorkOrderId(null);
                 demandeEspeceDTO.setStatut(null);
                 demandeEspeceDTO.setDate(null);
+                if (demandeEspeceDTO.getMotif() != null) {
+                    demandeEspeceDTO.setMotif(resolveMotif(demandeEspeceDTO.getMotif()));
+                }
 
                 demandeEspeceMapper.partialUpdate(existing, demandeEspeceDTO);
                 return existing;
@@ -124,7 +138,7 @@ public class DemandeEspeceService {
         assertNotClient();
         workOrderAclService.assertRead(workOrderId);
         return demandeEspeceRepository
-            .findByWorkOrderIdOrderByDateDesc(workOrderId)
+            .findByWorkOrderIdAndStatutNotOrderByDateDesc(workOrderId, STATUT_ANNULE)
             .stream()
             .map(demandeEspeceMapper::toDto)
             .collect(Collectors.toCollection(LinkedList::new));
@@ -142,16 +156,64 @@ public class DemandeEspeceService {
             });
     }
 
+    /**
+     * Suppression logique : la demande n'est pas effacée, son statut passe à ANNULE.
+     */
     public void delete(Long id) {
-        log.debug("Request to delete DemandeEspece : {}", id);
+        log.debug("Request to cancel DemandeEspece : {}", id);
         assertNotClient();
         demandeEspeceRepository
             .findById(id)
             .ifPresent(existing -> {
                 workOrderAclService.assertWrite(existing.getWorkOrderId());
                 assertEnCours(existing);
-                demandeEspeceRepository.delete(existing);
+                existing.setStatut(STATUT_ANNULE);
+                demandeEspeceRepository.save(existing);
             });
+    }
+
+    /**
+     * Validation : le statut passe de ENCOURS à VALIDER.
+     */
+    public DemandeEspeceDTO valider(Long id) {
+        log.debug("Request to validate DemandeEspece : {}", id);
+        assertNotClient();
+        DemandeEspece existing = demandeEspeceRepository
+            .findById(id)
+            .orElseThrow(() -> new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound"));
+
+        workOrderAclService.assertWrite(existing.getWorkOrderId());
+        assertEnCours(existing);
+
+        existing.setStatut(STATUT_VALIDE);
+        return demandeEspeceMapper.toDto(demandeEspeceRepository.save(existing));
+    }
+
+    /**
+     * Reconstruit le JSON du motif à partir de l'id reçu : le nom est relu en base,
+     * la valeur envoyée par le client n'est jamais stockée telle quelle.
+     */
+    private Map<String, Object> resolveMotif(Map<String, Object> motif) {
+        Object rawId = motif == null ? null : motif.get("id");
+        if (rawId == null) {
+            throw new BadRequestAlertException("Le motif est obligatoire", ENTITY_NAME, "motifrequis");
+        }
+
+        Long motifId;
+        try {
+            motifId = rawId instanceof Number ? ((Number) rawId).longValue() : Long.valueOf(String.valueOf(rawId));
+        } catch (NumberFormatException e) {
+            throw new BadRequestAlertException("Motif invalide", ENTITY_NAME, "motifinvalide");
+        }
+
+        MotifDemandeEspece motifEntity = motifDemandeEspeceRepository
+            .findById(motifId)
+            .orElseThrow(() -> new BadRequestAlertException("Motif introuvable", ENTITY_NAME, "motifintrouvable"));
+
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("id", motifEntity.getId());
+        snapshot.put("nom", motifEntity.getNom());
+        return snapshot;
     }
 
     /** Un utilisateur ROLE_CLIENT n'a aucun accès aux demandes espèce. */
