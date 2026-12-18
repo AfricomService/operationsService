@@ -34,6 +34,7 @@
     <include file="config/liquibase/changelog/20261119150146_added_entity_NoteFrais.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261216121144_added_entity_DemandeEspece.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261216132948_added_entity_MotifDemandeEspece.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261218101808_added_entity_DepenseDiverse.xml" relativeToChangelogFile="false"/>
     <!-- jhipster-needle-liquibase-add-changelog - JHipster will add liquibase changelogs here -->
     <include file="config/liquibase/changelog/20260312131540_added_entity_constraints_ArticleMission.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20260312131640_added_entity_constraints_HistoriqueStatutWO.xml" relativeToChangelogFile="false"/>
