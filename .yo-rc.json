@@ -38,7 +38,10 @@
       "AclEntry",
       "AclSid",
       "Mission",
-      "NoteFrais"
+      "NoteFrais",
+      "DemandeEspece",
+      "MotifDemandeEspece",
+      "DepenseDiverse"
     ],
     "entitySuffix": "",
     "gatewayServerPort": "8080",
@@ -47,7 +50,7 @@
     "jhipsterVersion": "7.9.3",
     "jwtSecretKey": "Y2Y2OTQzYTg1YzRlZDkyOGQ1MDIxZGE4ZDQ4MjUxMTAzMmJjYjNhNzI0ZTYxNzIxMGE0ZWFlZjU5YjQxMDA5N2MyYmYwNGNjNGQ4ZjBiZmZjZDJjMWZjMzFmM2Q0NWE4NzdiYmVjNmE3MDc4ZmQ0OTc3NjY5MWNjOTAxMzRhOGI=",
     "languages": ["en"],
-    "lastLiquibaseTimestamp": 1795091484000,
+    "lastLiquibaseTimestamp": 1797589088000,
     "messageBroker": false,
     "microfrontend": false,
     "nativeLanguage": "en",
