@@ -34,6 +34,10 @@ public class WorkOrderPhaseOt implements Serializable {
     @Column(name = "phase_ot_id", nullable = false)
     private Long phaseOtId;
 
+    @NotNull
+    @Column(name = "replanifiee", nullable = false)
+    private Boolean replanifiee = Boolean.FALSE;
+
     public Long getId() {
         return this.id;
     }
@@ -86,6 +90,19 @@ public class WorkOrderPhaseOt implements Serializable {
         this.phaseOtId = phaseOtId;
     }
 
+    public Boolean getReplanifiee() {
+        return this.replanifiee;
+    }
+
+    public WorkOrderPhaseOt replanifiee(Boolean replanifiee) {
+        this.setReplanifiee(replanifiee);
+        return this;
+    }
+
+    public void setReplanifiee(Boolean replanifiee) {
+        this.replanifiee = replanifiee != null ? replanifiee : Boolean.FALSE;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -114,6 +131,8 @@ public class WorkOrderPhaseOt implements Serializable {
             getOtExterneId() +
             ", phaseOtId=" +
             getPhaseOtId() +
+            ", replanifiee=" +
+            getReplanifiee() +
             "}"
         );
     }

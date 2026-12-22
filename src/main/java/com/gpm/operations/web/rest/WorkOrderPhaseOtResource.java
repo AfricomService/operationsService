@@ -1,11 +1,13 @@
 package com.gpm.operations.web.rest;
 
 import com.gpm.operations.service.WorkOrderPhaseOtService;
+import com.gpm.operations.service.dto.OtExternePhaseLockDTO;
 import com.gpm.operations.service.dto.WorkOrderPhaseOtDTO;
 import com.gpm.operations.service.dto.WorkOrderPhaseOtReplaceDTO;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -54,5 +56,24 @@ public class WorkOrderPhaseOtResource {
     ) {
         log.debug("REST request to replace WorkOrderPhaseOts for workOrder : {}", workOrderId);
         return workOrderPhaseOtService.replaceForWorkOrder(workOrderId, request.getOtExterneId(), request.getPhaseOtIds());
+    }
+
+    /**
+     * {@code GET /work-order-phase-ots/by-ot-externe/:otExterneId/locks} : get active PhaseOt locks for an OtExterne.
+     */
+    @GetMapping("/work-order-phase-ots/by-ot-externe/{otExterneId}/locks")
+    public List<OtExternePhaseLockDTO> getPhaseLocksByOtExterne(@PathVariable Long otExterneId) {
+        log.debug("REST request to get PhaseOt locks for otExterne : {}", otExterneId);
+        return workOrderPhaseOtService.findPhaseLocksByOtExterne(otExterneId);
+    }
+
+    /**
+     * {@code POST /work-order-phase-ots/replanifier} : mark active lock(s) on (otExterneId, phaseOtId) as replanifiee = true.
+     */
+    @PostMapping("/work-order-phase-ots/replanifier")
+    public ResponseEntity<Void> replanifierPhase(@RequestParam Long otExterneId, @RequestParam Long phaseOtId) {
+        log.debug("REST request to replanifier PhaseOt {} on OtExterne {}", phaseOtId, otExterneId);
+        workOrderPhaseOtService.replanifierPhase(otExterneId, phaseOtId);
+        return ResponseEntity.noContent().build();
     }
 }

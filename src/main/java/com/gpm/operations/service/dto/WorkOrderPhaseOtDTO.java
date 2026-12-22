@@ -16,6 +16,8 @@ public class WorkOrderPhaseOtDTO implements Serializable {
 
     private Long phaseOtId;
 
+    private Boolean replanifiee;
+
     public Long getId() {
         return id;
     }
@@ -46,6 +48,14 @@ public class WorkOrderPhaseOtDTO implements Serializable {
 
     public void setPhaseOtId(Long phaseOtId) {
         this.phaseOtId = phaseOtId;
+    }
+
+    public Boolean getReplanifiee() {
+        return replanifiee;
+    }
+
+    public void setReplanifiee(Boolean replanifiee) {
+        this.replanifiee = replanifiee;
     }
 
     @Override
@@ -80,6 +90,8 @@ public class WorkOrderPhaseOtDTO implements Serializable {
             getOtExterneId() +
             ", phaseOtId=" +
             getPhaseOtId() +
+            ", replanifiee=" +
+            getReplanifiee() +
             "}"
         );
     }
