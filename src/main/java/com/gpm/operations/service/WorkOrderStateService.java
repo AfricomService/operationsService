@@ -46,6 +46,8 @@ public class WorkOrderStateService {
     private final StateMachineFactory<StatutWO, WorkOrderEvent> stateMachineFactory;
     private final WorkOrderAclService workOrderAclService;
 
+    private final WorkOrderPhaseOtService workOrderPhaseOtService;
+
     public WorkOrderStateService(
         WorkOrderRepository workOrderRepository,
         WorkOrderTechniciensRepository workOrderTechniciensRepository,
@@ -53,7 +55,8 @@ public class WorkOrderStateService {
         ParametrageDeplacementRepository parametrageDeplacementRepository,
         ParametreWORepository parametreWORepository,
         StateMachineFactory<StatutWO, WorkOrderEvent> stateMachineFactory,
-        WorkOrderAclService workOrderAclService
+        WorkOrderAclService workOrderAclService,
+        WorkOrderPhaseOtService workOrderPhaseOtService
     ) {
         this.workOrderRepository = workOrderRepository;
         this.workOrderTechniciensRepository = workOrderTechniciensRepository;
@@ -62,6 +65,7 @@ public class WorkOrderStateService {
         this.parametreWORepository = parametreWORepository;
         this.stateMachineFactory = stateMachineFactory;
         this.workOrderAclService = workOrderAclService;
+        this.workOrderPhaseOtService = workOrderPhaseOtService;
     }
 
     /**
@@ -78,6 +82,8 @@ public class WorkOrderStateService {
         if (workOrder.getStatut() != StatutWO.Creation) {
             throw new IllegalStateException("Le work order n'est plus au statut Création.");
         }
+
+        workOrderPhaseOtService.assertWorkOrderPhasesAvailableForActivation(workOrder);
 
         createMissions(workOrder, lines == null ? List.of() : lines);
 
@@ -321,6 +327,10 @@ public class WorkOrderStateService {
             // Transition inexistante depuis ce statut, ou garde refusée : l'état n'a pas bougé
             if (!accepted || newState == previousState) {
                 throw new IllegalStateException("Transition « " + event + " » impossible depuis le statut " + previousState + ".");
+            }
+
+            if (newState != StatutWO.Creation && newState != StatutWO.Annule) {
+                workOrderPhaseOtService.assertWorkOrderPhasesAvailableForActivation(workOrder);
             }
 
             workOrder.setStatut(newState);

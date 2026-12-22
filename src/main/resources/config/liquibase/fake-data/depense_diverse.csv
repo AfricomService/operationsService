@@ -1,11 +1,11 @@
-id;montant;motif;work_order_id;statut;date
-1;39902;Functionality Rubber Books;50815;sensor Vista Cotton;2026-12-17T21:40:00
-2;6570;Assistant Rustic Connecticut;7393;Personal;2026-12-18T02:33:11
-3;14713;Steel;10824;International invoice Applications;2026-12-18T04:29:15
-4;58576;Connecticut Harbors Dollar;79866;violet;2026-12-17T19:13:04
-5;92214;Sports;91943;withdrawal;2026-12-17T10:41:22
-6;75550;neural niches;49470;Grocery;2026-12-18T00:35:39
-7;91206;Account Savings orchestrate;48236;Account hacking;2026-12-18T02:49:44
-8;75719;Corporate;79304;Berkshire HDD;2026-12-18T07:49:42
-9;70200;Fish;45372;deposit;2026-12-18T07:44:57
-10;50512;pixel PNG Republic;15166;firewall;2026-12-17T18:46:05
+id;montant;motif;work_order_id;statut;date;beneficiaire_id
+1;39902;Functionality Rubber Books;50815;sensor Vista Cotton;2026-12-17T21:40:00;6570
+2;93999;quantifying Towels Frozen;27491;CSS Concrete;2026-12-17T10:21:09;6822
+3;31652;Handmade Franc;84347;Applications Persevering Connecticut;2026-12-17T23:03:57;31948
+4;44516;productize Down-sized Pre-emptive;4079;JSON;2026-12-18T08:45:17;65247
+5;44539;Producer neural;42195;initiative Grocery;2026-12-18T00:35:39;91206
+6;70499;indigo Ameliorated;16542;Borders models;2026-12-18T06:23:03;6352
+7;31137;Chicken interactive Loan;86748;Bahamian;2026-12-17T17:17:51;74887
+8;45372;deposit;10636;Assurance Cambridgeshire;2026-12-17T16:33:35;52905
+9;46349;Keyboard Cambridgeshire;82590;Customer-focused target programming;2026-12-18T09:41:34;45669
+10;38468;Forward;46020;Ohio View Rubber;2026-12-18T10:13:39;84052

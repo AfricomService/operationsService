@@ -29,6 +29,9 @@ public class MotifDemandeEspece implements Serializable {
     @Column(name = "description")
     private String description;
 
+    @Column(name = "category")
+    private String category;
+
     // jhipster-needle-entity-add-field - JHipster will add fields here
 
     public Long getId() {
@@ -70,6 +73,19 @@ public class MotifDemandeEspece implements Serializable {
         this.description = description;
     }
 
+    public String getCategory() {
+        return this.category;
+    }
+
+    public MotifDemandeEspece category(String category) {
+        this.setCategory(category);
+        return this;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
     // jhipster-needle-entity-add-getters-setters - JHipster will add getters and setters here
 
     @Override
@@ -96,6 +112,7 @@ public class MotifDemandeEspece implements Serializable {
             "id=" + getId() +
             ", nom='" + getNom() + "'" +
             ", description='" + getDescription() + "'" +
+            ", category='" + getCategory() + "'" +
             "}";
     }
 }

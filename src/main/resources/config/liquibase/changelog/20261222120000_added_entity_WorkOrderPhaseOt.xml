@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:ext="http://www.liquibase.org/xml/ns/dbchangelog-ext"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.6.xsd
+                        http://www.liquibase.org/xml/ns/dbchangelog-ext http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-ext.xsd">
+
+    <!--
+        Added the entity WorkOrderPhaseOt.
+    -->
+    <changeSet id="20261222120000-1" author="jhipster">
+        <createTable tableName="work_order_phase_ot">
+            <column name="id" type="bigint">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="work_order_id" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="ot_externe_id" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="phase_ot_id" type="bigint">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+
+        <createIndex indexName="idx_wo_phase_ot_wo_id" tableName="work_order_phase_ot">
+            <column name="work_order_id"/>
+        </createIndex>
+
+        <createIndex indexName="idx_wo_phase_ot_ot_phase" tableName="work_order_phase_ot">
+            <column name="ot_externe_id"/>
+            <column name="phase_ot_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

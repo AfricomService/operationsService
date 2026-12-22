@@ -16,6 +16,8 @@ public class MotifDemandeEspeceDTO implements Serializable {
 
     private String description;
 
+    private String category;
+
     public Long getId() {
         return id;
     }
@@ -38,6 +40,14 @@ public class MotifDemandeEspeceDTO implements Serializable {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
     }
 
     @Override
@@ -68,6 +78,7 @@ public class MotifDemandeEspeceDTO implements Serializable {
             "id=" + getId() +
             ", nom='" + getNom() + "'" +
             ", description='" + getDescription() + "'" +
+            ", category='" + getCategory() + "'" +
             "}";
     }
 }

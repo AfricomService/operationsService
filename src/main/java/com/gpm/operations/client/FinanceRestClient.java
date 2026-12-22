@@ -12,4 +12,7 @@ public interface FinanceRestClient {
 
     @GetMapping("/api/bon-commande-autre-responsables/by-bon-commande/{bonCommandeId}")
     List<AutreResponsableDTO> getBonCommandeAutresResponsables(@PathVariable("bonCommandeId") Long bonCommandeId);
+
+    @GetMapping("/api/ot-externes/{id}/can-write")
+    Boolean canWriteOtExterne(@PathVariable("id") Long id);
 }

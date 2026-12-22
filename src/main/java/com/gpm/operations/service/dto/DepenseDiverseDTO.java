@@ -3,6 +3,7 @@ package com.gpm.operations.service.dto;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Objects;
 import javax.validation.constraints.*;
 
@@ -16,13 +17,16 @@ public class DepenseDiverseDTO implements Serializable {
     @NotNull
     private BigDecimal montant;
 
-    private String motif;
+    private Map<String, Object> motif;
 
     private Long workOrderId;
 
     private String statut;
 
     private ZonedDateTime date;
+
+    @NotNull
+    private Long beneficiaireId;
 
     public Long getId() {
         return id;
@@ -40,11 +44,11 @@ public class DepenseDiverseDTO implements Serializable {
         this.montant = montant;
     }
 
-    public String getMotif() {
+    public Map<String, Object> getMotif() {
         return motif;
     }
 
-    public void setMotif(String motif) {
+    public void setMotif(Map<String, Object> motif) {
         this.motif = motif;
     }
 
@@ -70,6 +74,14 @@ public class DepenseDiverseDTO implements Serializable {
 
     public void setDate(ZonedDateTime date) {
         this.date = date;
+    }
+
+    public Long getBeneficiaireId() {
+        return beneficiaireId;
+    }
+
+    public void setBeneficiaireId(Long beneficiaireId) {
+        this.beneficiaireId = beneficiaireId;
     }
 
     @Override
@@ -103,6 +115,7 @@ public class DepenseDiverseDTO implements Serializable {
             ", workOrderId=" + getWorkOrderId() +
             ", statut='" + getStatut() + "'" +
             ", date='" + getDate() + "'" +
+            ", beneficiaireId=" + getBeneficiaireId() +
             "}";
     }
 }
