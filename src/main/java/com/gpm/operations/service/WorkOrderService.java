@@ -3,6 +3,7 @@ package com.gpm.operations.service;
 import com.gpm.operations.domain.AclSid;
 import com.gpm.operations.domain.WorkOrder;
 import com.gpm.operations.domain.enumeration.StatutWO;
+import com.gpm.operations.repository.WorkOrderPhaseOtRepository;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.security.AuthoritiesConstants;
 import com.gpm.operations.security.SecurityUtils;
@@ -42,16 +43,20 @@ public class WorkOrderService {
 
     private final WorkOrderAclService workOrderAclService;
 
+    private final WorkOrderPhaseOtRepository workOrderPhaseOtRepository;
+
     public WorkOrderService(
         WorkOrderRepository workOrderRepository,
         WorkOrderMapper workOrderMapper,
         AclUtilService aclUtilService,
-        WorkOrderAclService workOrderAclService
+        WorkOrderAclService workOrderAclService,
+        WorkOrderPhaseOtRepository workOrderPhaseOtRepository
     ) {
         this.workOrderRepository = workOrderRepository;
         this.workOrderMapper = workOrderMapper;
         this.aclUtilService = aclUtilService;
         this.workOrderAclService = workOrderAclService;
+        this.workOrderPhaseOtRepository = workOrderPhaseOtRepository;
     }
 
     /**
@@ -101,10 +106,11 @@ public class WorkOrderService {
         assertWrite(workOrderDTO.getId()); // << ACL
 
         // Le statut ne peut changer que via /work-orders/{id}/transition/{event}
-        StatutWO currentStatut = workOrderRepository
+        WorkOrder existing = workOrderRepository
             .findById(workOrderDTO.getId())
-            .map(WorkOrder::getStatut)
             .orElseThrow(() -> new IllegalArgumentException("WorkOrder not found: " + workOrderDTO.getId()));
+        StatutWO currentStatut = existing.getStatut();
+        Long previousOtExterneId = existing.getOtExterneId();
         workOrderDTO.setStatut(currentStatut);
 
         // Un WO annulé ou terminé ne réserve plus personne : pas de contrôle
@@ -123,6 +129,9 @@ public class WorkOrderService {
 
         WorkOrder workOrder = workOrderMapper.toEntity(workOrderDTO);
         workOrder = workOrderRepository.save(workOrder);
+        if (!java.util.Objects.equals(previousOtExterneId, workOrder.getOtExterneId())) {
+            workOrderPhaseOtRepository.deleteByWorkOrderId(workOrder.getId());
+        }
         workOrderAclService.applyAclForState(workOrder, workOrder.getStatut());
         return withPermissions(workOrderMapper.toDto(workOrder));
     }
@@ -260,6 +269,7 @@ public class WorkOrderService {
     public void delete(Long id) {
         log.debug("Request to delete WorkOrder : {}", id);
         assertWrite(id); // << ACL
+        workOrderPhaseOtRepository.deleteByWorkOrderId(id);
         workOrderRepository.deleteById(id);
         aclUtilService.deleteAcl(OBJECT_TYPE, id);
     }

@@ -11,6 +11,10 @@
     {
       "fieldName": "description",
       "fieldType": "String"
+    },
+    {
+      "fieldName": "category",
+      "fieldType": "String"
     }
   ],
   "relationships": [],

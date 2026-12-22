@@ -210,6 +210,10 @@ public class DemandeEspeceService {
             .findById(motifId)
             .orElseThrow(() -> new BadRequestAlertException("Motif introuvable", ENTITY_NAME, "motifintrouvable"));
 
+        if (!"Demande Espece".equals(motifEntity.getCategory())) {
+            throw new BadRequestAlertException("Ce motif n'est pas un motif de demande espèce", ENTITY_NAME, "motifcategorie");
+        }
+
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("id", motifEntity.getId());
         snapshot.put("nom", motifEntity.getNom());
