@@ -1,0 +1,114 @@
+package com.gpm.operations.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+
+import com.gpm.operations.domain.WorkOrder;
+import com.gpm.operations.domain.WorkOrderPhaseOt;
+import com.gpm.operations.domain.enumeration.StatutWO;
+import com.gpm.operations.repository.WorkOrderPhaseOtRepository;
+import com.gpm.operations.repository.WorkOrderRepository;
+import com.gpm.operations.service.dto.WorkOrderPhaseOtDTO;
+import com.gpm.operations.service.mapper.WorkOrderPhaseOtMapper;
+import com.gpm.operations.web.rest.errors.BadRequestAlertException;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class WorkOrderPhaseOtServiceTest {
+
+    private static final Set<StatutWO> NON_LOCKING_STATUTS = EnumSet.of(StatutWO.Creation, StatutWO.Annule);
+
+    @Mock
+    private WorkOrderPhaseOtRepository workOrderPhaseOtRepository;
+
+    @Mock
+    private WorkOrderPhaseOtMapper workOrderPhaseOtMapper;
+
+    @Mock
+    private WorkOrderRepository workOrderRepository;
+
+    @Mock
+    private WorkOrderAclService workOrderAclService;
+
+    private WorkOrderPhaseOtService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new WorkOrderPhaseOtService(
+            workOrderPhaseOtRepository,
+            workOrderPhaseOtMapper,
+            workOrderRepository,
+            workOrderAclService
+        );
+    }
+
+    @Test
+    void findUsedPhaseOtIdsShouldDelegateWithExcludeFallback() {
+        when(workOrderPhaseOtRepository.findUsedPhaseOtIds(10L, NON_LOCKING_STATUTS, -1L)).thenReturn(List.of(100L, 101L));
+
+        List<Long> result = service.findUsedPhaseOtIds(10L, null);
+
+        assertThat(result).containsExactly(100L, 101L);
+        verify(workOrderPhaseOtRepository).findUsedPhaseOtIds(10L, NON_LOCKING_STATUTS, -1L);
+    }
+
+    @Test
+    void replaceForWorkOrderShouldSaveDistinctPhasesWhenAvailable() {
+        WorkOrder wo = new WorkOrder().id(1L).otExterneId(20L);
+        when(workOrderRepository.findById(1L)).thenReturn(Optional.of(wo));
+        when(workOrderPhaseOtRepository.findLockedPhaseConflicts(20L, List.of(5L, 6L), NON_LOCKING_STATUTS, 1L))
+            .thenReturn(Collections.emptyList());
+        when(workOrderPhaseOtRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(workOrderPhaseOtMapper.toDto(any(WorkOrderPhaseOt.class))).thenAnswer(invocation -> {
+            WorkOrderPhaseOt e = invocation.getArgument(0);
+            WorkOrderPhaseOtDTO dto = new WorkOrderPhaseOtDTO();
+            dto.setWorkOrderId(e.getWorkOrderId());
+            dto.setOtExterneId(e.getOtExterneId());
+            dto.setPhaseOtId(e.getPhaseOtId());
+            return dto;
+        });
+
+        List<WorkOrderPhaseOtDTO> saved = service.replaceForWorkOrder(1L, 20L, List.of(5L, 6L, 5L));
+
+        assertThat(saved).hasSize(2);
+        assertThat(saved).extracting(WorkOrderPhaseOtDTO::getPhaseOtId).containsExactly(5L, 6L);
+        verify(workOrderAclService).assertWrite(1L);
+        verify(workOrderPhaseOtRepository).deleteByWorkOrderId(1L);
+    }
+
+    @Test
+    void replaceForWorkOrderShouldThrowWhenPhaseLockedByAnotherActiveWorkOrder() {
+        WorkOrder wo = new WorkOrder().id(1L).otExterneId(20L);
+        when(workOrderRepository.findById(1L)).thenReturn(Optional.of(wo));
+        when(workOrderPhaseOtRepository.findLockedPhaseConflicts(20L, List.of(5L), NON_LOCKING_STATUTS, 1L))
+            .thenReturn(Collections.singletonList(new Object[] { 5L, 99L, "WO-0099-26" }));
+
+        assertThatThrownBy(() -> service.replaceForWorkOrder(1L, 20L, List.of(5L)))
+            .isInstanceOf(BadRequestAlertException.class)
+            .hasMessageContaining("WO-0099-26");
+        verify(workOrderPhaseOtRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void assertWorkOrderPhasesAvailableForActivationShouldThrowOnConflict() {
+        WorkOrder wo = new WorkOrder().id(1L).otExterneId(20L);
+        when(workOrderPhaseOtRepository.findByWorkOrderId(1L))
+            .thenReturn(List.of(new WorkOrderPhaseOt().workOrderId(1L).otExterneId(20L).phaseOtId(7L)));
+        when(workOrderPhaseOtRepository.findLockedPhaseConflicts(20L, List.of(7L), NON_LOCKING_STATUTS, 1L))
+            .thenReturn(Collections.singletonList(new Object[] { 7L, 88L, "WO-0088-26" }));
+
+        assertThatThrownBy(() -> service.assertWorkOrderPhasesAvailableForActivation(wo))
+            .isInstanceOf(BadRequestAlertException.class)
+            .hasMessageContaining("WO-0088-26");
+    }
+}
