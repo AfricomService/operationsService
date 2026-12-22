@@ -23,6 +23,11 @@
     {
       "fieldName": "date",
       "fieldType": "ZonedDateTime"
+    },
+    {
+      "fieldName": "beneficiaireId",
+      "fieldType": "Long",
+      "fieldValidateRules": ["required"]
     }
   ],
   "relationships": [],

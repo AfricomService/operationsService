@@ -17,6 +17,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.gpm.operations.domain.MotifDemandeEspece;
+import com.gpm.operations.repository.MotifDemandeEspeceRepository;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Service Implementation for managing {@link DepenseDiverse}.
@@ -39,14 +43,18 @@ public class DepenseDiverseService {
 
     private final WorkOrderAclService workOrderAclService;
 
+    private final MotifDemandeEspeceRepository motifDemandeEspeceRepository;
+
     public DepenseDiverseService(
         DepenseDiverseRepository depenseDiverseRepository,
         DepenseDiverseMapper depenseDiverseMapper,
-        WorkOrderAclService workOrderAclService
+        WorkOrderAclService workOrderAclService,
+        MotifDemandeEspeceRepository motifDemandeEspeceRepository
     ) {
         this.depenseDiverseRepository = depenseDiverseRepository;
         this.depenseDiverseMapper = depenseDiverseMapper;
         this.workOrderAclService = workOrderAclService;
+        this.motifDemandeEspeceRepository = motifDemandeEspeceRepository;
     }
 
     /** Crée une dépense : statut et date sont imposés par le serveur. */
@@ -61,6 +69,7 @@ public class DepenseDiverseService {
         depenseDiverseDTO.setId(null);
         depenseDiverseDTO.setStatut(STATUT_EN_COURS);
         depenseDiverseDTO.setDate(ZonedDateTime.now());
+        depenseDiverseDTO.setMotif(resolveMotif(depenseDiverseDTO.getMotif()));
 
         DepenseDiverse depenseDiverse = depenseDiverseMapper.toEntity(depenseDiverseDTO);
         depenseDiverse = depenseDiverseRepository.save(depenseDiverse);
@@ -79,7 +88,8 @@ public class DepenseDiverseService {
         assertEnCours(existing);
 
         existing.setMontant(depenseDiverseDTO.getMontant());
-        existing.setMotif(depenseDiverseDTO.getMotif());
+        existing.setMotif(resolveMotif(depenseDiverseDTO.getMotif()));
+        existing.setBeneficiaireId(depenseDiverseDTO.getBeneficiaireId());
 
         return depenseDiverseMapper.toDto(depenseDiverseRepository.save(existing));
     }
@@ -98,6 +108,9 @@ public class DepenseDiverseService {
                 depenseDiverseDTO.setWorkOrderId(null);
                 depenseDiverseDTO.setStatut(null);
                 depenseDiverseDTO.setDate(null);
+                if (depenseDiverseDTO.getMotif() != null) {
+                    depenseDiverseDTO.setMotif(resolveMotif(depenseDiverseDTO.getMotif()));
+                }
 
                 depenseDiverseMapper.partialUpdate(existing, depenseDiverseDTO);
                 return existing;
@@ -171,6 +184,33 @@ public class DepenseDiverseService {
 
         existing.setStatut(STATUT_VALIDE);
         return depenseDiverseMapper.toDto(depenseDiverseRepository.save(existing));
+    }
+
+    private Map<String, Object> resolveMotif(Map<String, Object> motif) {
+        Object rawId = motif == null ? null : motif.get("id");
+        if (rawId == null) {
+            throw new BadRequestAlertException("Le motif est obligatoire", ENTITY_NAME, "motifrequis");
+        }
+
+        Long motifId;
+        try {
+            motifId = Long.valueOf(String.valueOf(rawId));
+        } catch (NumberFormatException e) {
+            throw new BadRequestAlertException("Motif invalide", ENTITY_NAME, "motifinvalide");
+        }
+
+        MotifDemandeEspece motifEntity = motifDemandeEspeceRepository
+            .findById(motifId)
+            .orElseThrow(() -> new BadRequestAlertException("Motif introuvable", ENTITY_NAME, "motifintrouvable"));
+
+        if (!"Depense Diverse".equals(motifEntity.getCategory())) {
+            throw new BadRequestAlertException("Ce motif n'est pas un motif de dépense diverse", ENTITY_NAME, "motifcategorie");
+        }
+
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("id", motifEntity.getId());
+        snapshot.put("nom", motifEntity.getNom());
+        return snapshot;
     }
 
     private void assertNotClient() {

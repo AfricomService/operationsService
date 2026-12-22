@@ -7,12 +7,17 @@ import javax.persistence.*;
 import javax.validation.constraints.*;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
+import com.vladmihalcea.hibernate.type.json.JsonBinaryType;
+import java.util.Map;
+import org.hibernate.annotations.Type;
+import org.hibernate.annotations.TypeDef;
 
 /**
  * A DepenseDiverse.
  */
 @Entity
 @Table(name = "depense_diverse")
+@TypeDef(name = "jsonb", typeClass = JsonBinaryType.class)
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class DepenseDiverse implements Serializable {
 
@@ -28,8 +33,9 @@ public class DepenseDiverse implements Serializable {
     @Column(name = "montant", precision = 21, scale = 2, nullable = false)
     private BigDecimal montant;
 
-    @Column(name = "motif")
-    private String motif;
+    @Type(type = "jsonb")
+    @Column(columnDefinition = "jsonb", name = "motif")
+    private Map<String, Object> motif;
 
     @Column(name = "work_order_id")
     private Long workOrderId;
@@ -39,6 +45,10 @@ public class DepenseDiverse implements Serializable {
 
     @Column(name = "date")
     private ZonedDateTime date;
+
+    @NotNull
+    @Column(name = "beneficiaire_id", nullable = false)
+    private Long beneficiaireId;
 
     // jhipster-needle-entity-add-field - JHipster will add fields here
 
@@ -68,16 +78,16 @@ public class DepenseDiverse implements Serializable {
         this.montant = montant;
     }
 
-    public String getMotif() {
+    public Map<String, Object> getMotif() {
         return this.motif;
     }
 
-    public DepenseDiverse motif(String motif) {
+    public DepenseDiverse motif(Map<String, Object> motif) {
         this.setMotif(motif);
         return this;
     }
 
-    public void setMotif(String motif) {
+    public void setMotif(Map<String, Object> motif) {
         this.motif = motif;
     }
 
@@ -120,6 +130,19 @@ public class DepenseDiverse implements Serializable {
         this.date = date;
     }
 
+    public Long getBeneficiaireId() {
+        return this.beneficiaireId;
+    }
+
+    public DepenseDiverse beneficiaireId(Long beneficiaireId) {
+        this.setBeneficiaireId(beneficiaireId);
+        return this;
+    }
+
+    public void setBeneficiaireId(Long beneficiaireId) {
+        this.beneficiaireId = beneficiaireId;
+    }
+
     // jhipster-needle-entity-add-getters-setters - JHipster will add getters and setters here
 
     @Override
@@ -149,6 +172,7 @@ public class DepenseDiverse implements Serializable {
             ", workOrderId=" + getWorkOrderId() +
             ", statut='" + getStatut() + "'" +
             ", date='" + getDate() + "'" +
+            ", beneficiaireId=" + getBeneficiaireId() +
             "}";
     }
 }
