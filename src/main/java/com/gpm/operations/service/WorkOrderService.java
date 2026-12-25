@@ -14,6 +14,7 @@ import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 import java.time.ZonedDateTime;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -192,14 +193,14 @@ public class WorkOrderService {
 
         // << ACL : bypass admin
         if (SecurityUtils.hasCurrentUserThisAuthority(AuthoritiesConstants.ADMIN)) {
-            return workOrderRepository.findAll(pageable).map(workOrderMapper::toDto).map(this::withPermissions);
+            return withPermissionsBatch(workOrderRepository.findAll(pageable).map(workOrderMapper::toDto));
         }
 
         List<Long> sidIds = currentSidIds();
         if (sidIds.isEmpty()) {
             return Page.empty(pageable);
         }
-        return workOrderRepository.findAllAccessible(sidIds, pageable).map(workOrderMapper::toDto).map(this::withPermissions);
+        return withPermissionsBatch(workOrderRepository.findAllAccessible(sidIds, pageable).map(workOrderMapper::toDto));
     }
 
     /**
@@ -227,10 +228,9 @@ public class WorkOrderService {
 
         // << ACL : bypass admin
         if (SecurityUtils.hasCurrentUserThisAuthority(AuthoritiesConstants.ADMIN)) {
-            return workOrderRepository
-                .findAllWithFilters(statut, clientId, term, ids, pageable)
-                .map(workOrderMapper::toDto)
-                .map(this::withPermissions);
+            return withPermissionsBatch(
+                workOrderRepository.findAllWithFilters(statut, clientId, term, ids, pageable).map(workOrderMapper::toDto)
+            );
         }
 
         // << ACL : seulement les work orders accessibles (filtrage en base, pagination préservée)
@@ -238,10 +238,11 @@ public class WorkOrderService {
         if (sidIds.isEmpty()) {
             return Page.empty(pageable);
         }
-        return workOrderRepository
-            .findAllWithFiltersAccessible(statut, clientId, term, ids, sidIds, pageable)
-            .map(workOrderMapper::toDto)
-            .map(this::withPermissions);
+        return withPermissionsBatch(
+            workOrderRepository
+                .findAllWithFiltersAccessible(statut, clientId, term, ids, sidIds, pageable)
+                .map(workOrderMapper::toDto)
+        );
     }
 
     /**
@@ -256,8 +257,14 @@ public class WorkOrderService {
         return workOrderRepository
             .findById(id)
             .map(wo -> {
-                workOrderAclService.assertRead(wo.getId());
-                return withPermissions(workOrderMapper.toDto(wo));
+                boolean[] perms = workOrderAclService.resolvePermissions(wo.getId());
+                if (!perms[0]) {
+                    throw new AccessDeniedException("Pas d'accès en lecture au work order " + wo.getId());
+                }
+                WorkOrderDTO dto = workOrderMapper.toDto(wo);
+                dto.setCanRead(perms[0]);
+                dto.setCanWrite(perms[1]);
+                return dto;
             });
     }
 
@@ -358,6 +365,20 @@ public class WorkOrderService {
         dto.setCanRead(workOrderAclService.canRead(dto.getId()));
         dto.setCanWrite(workOrderAclService.canWrite(dto.getId()));
         return dto;
+    }
+
+    private Page<WorkOrderDTO> withPermissionsBatch(Page<WorkOrderDTO> page) {
+        List<Long> ids = page.getContent().stream().map(WorkOrderDTO::getId).collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            return page;
+        }
+        Map<Long, boolean[]> permsMap = workOrderAclService.resolvePermissionsBatch(ids);
+        page.getContent().forEach(dto -> {
+            boolean[] perms = permsMap.getOrDefault(dto.getId(), new boolean[] { false, false });
+            dto.setCanRead(perms[0]);
+            dto.setCanWrite(perms[1]);
+        });
+        return page;
     }
 
     private void assertWrite(Long id) {

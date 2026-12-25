@@ -178,6 +178,7 @@ public class DemandeEspeceService {
     public DemandeEspeceDTO valider(Long id) {
         log.debug("Request to validate DemandeEspece : {}", id);
         assertNotClient();
+        assertCanValider();
         DemandeEspece existing = demandeEspeceRepository
             .findById(id)
             .orElseThrow(() -> new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound"));
@@ -224,6 +225,13 @@ public class DemandeEspeceService {
     private void assertNotClient() {
         if (SecurityUtils.hasCurrentUserThisAuthority(ROLE_CLIENT)) {
             throw new AccessDeniedException("Accès interdit aux demandes espèce");
+        }
+    }
+
+    /** La validation exige le rôle CAN_VALIDER_DEMANDE_FINANCIERE. */
+    private void assertCanValider() {
+        if (!SecurityUtils.hasCurrentUserThisAuthority(AuthoritiesConstants.CAN_VALIDER_DEMANDE_FINANCIERE)) {
+            throw new AccessDeniedException("Vous n'êtes pas autorisé à valider une demande espèce");
         }
     }
 

@@ -311,6 +311,62 @@ public class AclUtilService {
         return hasPermission(objectType, objectId, AclPermission.WRITE);
     }
 
+    /**
+     * Resolves both READ and WRITE permissions for a single object using a single SID lookup and single ACL query.
+     *
+     * @return boolean array {@code [canRead, canWrite]}
+     */
+    @Transactional(readOnly = true)
+    public boolean[] resolvePermissions(String objectType, Long objectId) {
+        if (objectId == null) {
+            return new boolean[] { false, false };
+        }
+        List<Long> sidIds = getCurrentUserSids().stream().map(AclSid::getId).collect(Collectors.toList());
+        if (sidIds.isEmpty()) {
+            return new boolean[] { false, false };
+        }
+        boolean canRead = false;
+        boolean canWrite = false;
+        for (AclEntry entry : aclEntryRepository.findByObjectTypeAndObjectIdAndSidIdIn(objectType, objectId, sidIds)) {
+            if (Boolean.TRUE.equals(entry.getCanWrite())) {
+                canWrite = true;
+                canRead = true;
+                break;
+            }
+            if (Boolean.TRUE.equals(entry.getCanRead())) {
+                canRead = true;
+            }
+        }
+        return new boolean[] { canRead, canWrite };
+    }
+
+    /**
+     * Batch-resolves READ and WRITE permissions for many objects in a single SID lookup and single SQL query.
+     *
+     * @return map from objectId to {@code [canRead, canWrite]}
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, boolean[]> resolvePermissionsBatch(String objectType, Collection<Long> objectIds) {
+        if (objectIds == null || objectIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> sidIds = getCurrentUserSids().stream().map(AclSid::getId).collect(Collectors.toList());
+        if (sidIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, boolean[]> permissions = new HashMap<>();
+        for (AclEntry entry : aclEntryRepository.findByObjectTypeAndObjectIdInAndSidIdIn(objectType, objectIds, sidIds)) {
+            boolean[] flags = permissions.computeIfAbsent(entry.getObjectId(), id -> new boolean[] { false, false });
+            if (Boolean.TRUE.equals(entry.getCanWrite())) {
+                flags[0] = true;
+                flags[1] = true;
+            } else if (Boolean.TRUE.equals(entry.getCanRead())) {
+                flags[0] = true;
+            }
+        }
+        return permissions;
+    }
+
     // ---------------------------------------------------------------------
     // READ / LIST
     // ---------------------------------------------------------------------

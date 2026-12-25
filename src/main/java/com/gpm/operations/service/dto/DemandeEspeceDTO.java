@@ -31,6 +31,10 @@ public class DemandeEspeceDTO implements Serializable {
 
     private ZonedDateTime date;
 
+    private ZonedDateTime dateValidation;
+
+    private String commentaire;
+
     public Long getId() {
         return id;
     }
@@ -87,6 +91,22 @@ public class DemandeEspeceDTO implements Serializable {
         this.date = date;
     }
 
+    public ZonedDateTime getDateValidation() {
+        return dateValidation;
+    }
+
+    public void setDateValidation(ZonedDateTime dateValidation) {
+        this.dateValidation = dateValidation;
+    }
+
+    public String getCommentaire() {
+        return commentaire;
+    }
+
+    public void setCommentaire(String commentaire) {
+        this.commentaire = commentaire;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -119,6 +139,8 @@ public class DemandeEspeceDTO implements Serializable {
             ", workOrderId=" + getWorkOrderId() +
             ", statut='" + getStatut() + "'" +
             ", date='" + getDate() + "'" +
+            ", dateValidation='" + getDateValidation() + "'" +
+            ", commentaire='" + getCommentaire() + "'" +
             "}";
     }
 }

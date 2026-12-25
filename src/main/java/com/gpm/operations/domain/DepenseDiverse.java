@@ -50,6 +50,12 @@ public class DepenseDiverse implements Serializable {
     @Column(name = "beneficiaire_id", nullable = false)
     private Long beneficiaireId;
 
+    @Column(name = "date_validation")
+    private ZonedDateTime dateValidation;
+
+    @Column(name = "commentaire")
+    private String commentaire;
+
     // jhipster-needle-entity-add-field - JHipster will add fields here
 
     public Long getId() {
@@ -143,6 +149,32 @@ public class DepenseDiverse implements Serializable {
         this.beneficiaireId = beneficiaireId;
     }
 
+    public ZonedDateTime getDateValidation() {
+        return this.dateValidation;
+    }
+
+    public DepenseDiverse dateValidation(ZonedDateTime dateValidation) {
+        this.setDateValidation(dateValidation);
+        return this;
+    }
+
+    public void setDateValidation(ZonedDateTime dateValidation) {
+        this.dateValidation = dateValidation;
+    }
+
+    public String getCommentaire() {
+        return this.commentaire;
+    }
+
+    public DepenseDiverse commentaire(String commentaire) {
+        this.setCommentaire(commentaire);
+        return this;
+    }
+
+    public void setCommentaire(String commentaire) {
+        this.commentaire = commentaire;
+    }
+
     // jhipster-needle-entity-add-getters-setters - JHipster will add getters and setters here
 
     @Override
@@ -173,6 +205,8 @@ public class DepenseDiverse implements Serializable {
             ", statut='" + getStatut() + "'" +
             ", date='" + getDate() + "'" +
             ", beneficiaireId=" + getBeneficiaireId() +
+            ", dateValidation='" + getDateValidation() + "'" +
+            ", commentaire='" + getCommentaire() + "'" +
             "}";
     }
 }

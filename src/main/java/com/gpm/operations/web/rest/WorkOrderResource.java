@@ -3,9 +3,11 @@ package com.gpm.operations.web.rest;
 import com.gpm.operations.domain.enumeration.StatutWO;
 import com.gpm.operations.domain.enumeration.WorkOrderEvent;
 import com.gpm.operations.repository.WorkOrderRepository;
+import com.gpm.operations.service.WorkOrderBundleService;
 import com.gpm.operations.service.WorkOrderService;
 import com.gpm.operations.service.WorkOrderStateService;
 import com.gpm.operations.service.dto.TechnicienConflictDTO;
+import com.gpm.operations.service.dto.WorkOrderBundleDTO;
 import com.gpm.operations.service.dto.WorkOrderDTO;
 import com.gpm.operations.web.rest.errors.BadRequestAlertException;
 import java.net.URI;
@@ -53,14 +55,18 @@ public class WorkOrderResource {
 
     private final WorkOrderStateService workOrderStateService;
 
+    private final WorkOrderBundleService workOrderBundleService;
+
     public WorkOrderResource(
         WorkOrderService workOrderService,
         WorkOrderRepository workOrderRepository,
-        WorkOrderStateService workOrderStateService
+        WorkOrderStateService workOrderStateService,
+        WorkOrderBundleService workOrderBundleService
     ) {
         this.workOrderService = workOrderService;
         this.workOrderRepository = workOrderRepository;
         this.workOrderStateService = workOrderStateService;
+        this.workOrderBundleService = workOrderBundleService;
     }
 
     /**
@@ -202,6 +208,16 @@ public class WorkOrderResource {
         log.debug("REST request to get WorkOrder : {}", id);
         Optional<WorkOrderDTO> workOrderDTO = workOrderService.findOne(id);
         return ResponseUtil.wrapOrNotFound(workOrderDTO);
+    }
+
+    /**
+     * {@code GET  /work-orders/:id/bundle} : get the workOrder and all its local operationsService child data in one round-trip.
+     */
+    @GetMapping("/work-orders/{id}/bundle")
+    public ResponseEntity<WorkOrderBundleDTO> getWorkOrderBundle(@PathVariable Long id) {
+        log.debug("REST request to get WorkOrderBundle : {}", id);
+        Optional<WorkOrderBundleDTO> bundle = workOrderBundleService.getBundle(id);
+        return ResponseUtil.wrapOrNotFound(bundle);
     }
 
     /**
