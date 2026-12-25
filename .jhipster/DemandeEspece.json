@@ -28,6 +28,14 @@
     {
       "fieldName": "date",
       "fieldType": "ZonedDateTime"
+    },
+    {
+      "fieldName": "dateValidation",
+      "fieldType": "ZonedDateTime"
+    },
+    {
+      "fieldName": "commentaire",
+      "fieldType": "String"
     }
   ],
   "relationships": [],

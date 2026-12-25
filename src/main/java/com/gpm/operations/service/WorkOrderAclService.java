@@ -97,6 +97,39 @@ public class WorkOrderAclService {
     }
 
     /**
+     * Resolves both READ and WRITE access on a WorkOrder in a single SID + ACL lookup.
+     *
+     * @return boolean array {@code [canRead, canWrite]}
+     */
+    @Transactional(readOnly = true)
+    public boolean[] resolvePermissions(Long workOrderId) {
+        if (SecurityUtils.hasCurrentUserThisAuthority(AuthoritiesConstants.ADMIN)) {
+            return new boolean[] { true, true };
+        }
+        return aclUtilService.resolvePermissions(OBJECT_TYPE, workOrderId);
+    }
+
+    /**
+     * Batch-resolves READ and WRITE access for a collection of WorkOrder IDs in a single SID + ACL lookup.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, boolean[]> resolvePermissionsBatch(java.util.Collection<Long> workOrderIds) {
+        if (workOrderIds == null || workOrderIds.isEmpty()) {
+            return java.util.Collections.emptyMap();
+        }
+        if (SecurityUtils.hasCurrentUserThisAuthority(AuthoritiesConstants.ADMIN)) {
+            java.util.Map<Long, boolean[]> adminPerms = new java.util.HashMap<>();
+            for (Long id : workOrderIds) {
+                if (id != null) {
+                    adminPerms.put(id, new boolean[] { true, true });
+                }
+            }
+            return adminPerms;
+        }
+        return aclUtilService.resolvePermissionsBatch(OBJECT_TYPE, workOrderIds);
+    }
+
+    /**
      * Applies the ACL matrix matching the WorkOrder's current {@link StatutWO}.
      * Downgrades existing entries to READ first so historical actors retain READ visibility across transitions and returns.
      */
