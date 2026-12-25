@@ -28,6 +28,14 @@
       "fieldName": "beneficiaireId",
       "fieldType": "Long",
       "fieldValidateRules": ["required"]
+    },
+    {
+      "fieldName": "dateValidation",
+      "fieldType": "ZonedDateTime"
+    },
+    {
+      "fieldName": "commentaire",
+      "fieldType": "String"
     }
   ],
   "relationships": [],

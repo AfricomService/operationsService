@@ -50,6 +50,12 @@ public class DemandeEspece implements Serializable {
     @Column(name = "date")
     private ZonedDateTime date;
 
+    @Column(name = "date_validation")
+    private ZonedDateTime dateValidation;
+
+    @Column(name = "commentaire")
+    private String commentaire;
+
     // jhipster-needle-entity-add-field - JHipster will add fields here
 
     public Long getId() {
@@ -143,6 +149,32 @@ public class DemandeEspece implements Serializable {
         this.date = date;
     }
 
+    public ZonedDateTime getDateValidation() {
+        return this.dateValidation;
+    }
+
+    public DemandeEspece dateValidation(ZonedDateTime dateValidation) {
+        this.setDateValidation(dateValidation);
+        return this;
+    }
+
+    public void setDateValidation(ZonedDateTime dateValidation) {
+        this.dateValidation = dateValidation;
+    }
+
+    public String getCommentaire() {
+        return this.commentaire;
+    }
+
+    public DemandeEspece commentaire(String commentaire) {
+        this.setCommentaire(commentaire);
+        return this;
+    }
+
+    public void setCommentaire(String commentaire) {
+        this.commentaire = commentaire;
+    }
+
     // jhipster-needle-entity-add-getters-setters - JHipster will add getters and setters here
 
     @Override
@@ -173,6 +205,8 @@ public class DemandeEspece implements Serializable {
             ", workOrderId=" + getWorkOrderId() +
             ", statut='" + getStatut() + "'" +
             ", date='" + getDate() + "'" +
+            ", dateValidation='" + getDateValidation() + "'" +
+            ", commentaire='" + getCommentaire() + "'" +
             "}";
     }
 }

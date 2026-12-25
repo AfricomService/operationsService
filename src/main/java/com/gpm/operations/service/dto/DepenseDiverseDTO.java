@@ -28,6 +28,10 @@ public class DepenseDiverseDTO implements Serializable {
     @NotNull
     private Long beneficiaireId;
 
+    private ZonedDateTime dateValidation;
+
+    private String commentaire;
+
     public Long getId() {
         return id;
     }
@@ -84,6 +88,22 @@ public class DepenseDiverseDTO implements Serializable {
         this.beneficiaireId = beneficiaireId;
     }
 
+    public ZonedDateTime getDateValidation() {
+        return dateValidation;
+    }
+
+    public void setDateValidation(ZonedDateTime dateValidation) {
+        this.dateValidation = dateValidation;
+    }
+
+    public String getCommentaire() {
+        return commentaire;
+    }
+
+    public void setCommentaire(String commentaire) {
+        this.commentaire = commentaire;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -116,6 +136,8 @@ public class DepenseDiverseDTO implements Serializable {
             ", statut='" + getStatut() + "'" +
             ", date='" + getDate() + "'" +
             ", beneficiaireId=" + getBeneficiaireId() +
+            ", dateValidation='" + getDateValidation() + "'" +
+            ", commentaire='" + getCommentaire() + "'" +
             "}";
     }
 }

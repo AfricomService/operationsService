@@ -175,6 +175,7 @@ public class DepenseDiverseService {
     public DepenseDiverseDTO valider(Long id) {
         log.debug("Request to validate DepenseDiverse : {}", id);
         assertNotClient();
+        assertCanValider();
         DepenseDiverse existing = depenseDiverseRepository
             .findById(id)
             .orElseThrow(() -> new BadRequestAlertException("Entity not found", ENTITY_NAME, "idnotfound"));
@@ -216,6 +217,13 @@ public class DepenseDiverseService {
     private void assertNotClient() {
         if (SecurityUtils.hasCurrentUserThisAuthority(ROLE_CLIENT)) {
             throw new AccessDeniedException("Accès interdit aux dépenses diverses");
+        }
+    }
+
+    /** La validation exige le rôle CAN_VALIDER_DEMANDE_FINANCIERE. */
+    private void assertCanValider() {
+        if (!SecurityUtils.hasCurrentUserThisAuthority(AuthoritiesConstants.CAN_VALIDER_DEMANDE_FINANCIERE)) {
+            throw new AccessDeniedException("Vous n'êtes pas autorisé à valider une dépense diverse");
         }
     }
 
