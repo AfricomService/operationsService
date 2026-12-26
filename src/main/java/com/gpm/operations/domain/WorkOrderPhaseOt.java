@@ -1,6 +1,7 @@
 package com.gpm.operations.domain;
 
 import java.io.Serializable;
+import java.time.ZonedDateTime;
 import javax.persistence.*;
 import javax.validation.constraints.NotNull;
 import org.hibernate.annotations.Cache;
@@ -37,6 +38,12 @@ public class WorkOrderPhaseOt implements Serializable {
     @NotNull
     @Column(name = "replanifiee", nullable = false)
     private Boolean replanifiee = Boolean.FALSE;
+
+    @Column(name = "date_affectation")
+    private ZonedDateTime dateAffectation;
+
+    @Column(name = "date_replanification")
+    private ZonedDateTime dateReplanification;
 
     public Long getId() {
         return this.id;
@@ -103,6 +110,32 @@ public class WorkOrderPhaseOt implements Serializable {
         this.replanifiee = replanifiee != null ? replanifiee : Boolean.FALSE;
     }
 
+    public ZonedDateTime getDateAffectation() {
+        return this.dateAffectation;
+    }
+
+    public WorkOrderPhaseOt dateAffectation(ZonedDateTime dateAffectation) {
+        this.setDateAffectation(dateAffectation);
+        return this;
+    }
+
+    public void setDateAffectation(ZonedDateTime dateAffectation) {
+        this.dateAffectation = dateAffectation;
+    }
+
+    public ZonedDateTime getDateReplanification() {
+        return this.dateReplanification;
+    }
+
+    public WorkOrderPhaseOt dateReplanification(ZonedDateTime dateReplanification) {
+        this.setDateReplanification(dateReplanification);
+        return this;
+    }
+
+    public void setDateReplanification(ZonedDateTime dateReplanification) {
+        this.dateReplanification = dateReplanification;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -133,6 +166,10 @@ public class WorkOrderPhaseOt implements Serializable {
             getPhaseOtId() +
             ", replanifiee=" +
             getReplanifiee() +
+            ", dateAffectation=" +
+            getDateAffectation() +
+            ", dateReplanification=" +
+            getDateReplanification() +
             "}"
         );
     }

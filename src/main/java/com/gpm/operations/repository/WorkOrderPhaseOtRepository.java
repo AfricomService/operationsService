@@ -2,6 +2,7 @@ package com.gpm.operations.repository;
 
 import com.gpm.operations.domain.WorkOrderPhaseOt;
 import com.gpm.operations.domain.enumeration.StatutWO;
+import com.gpm.operations.service.dto.OtExternePhaseHistoryDTO;
 import com.gpm.operations.service.dto.OtExternePhaseLockDTO;
 import java.util.Collection;
 import java.util.List;
@@ -89,5 +90,25 @@ public interface WorkOrderPhaseOtRepository extends JpaRepository<WorkOrderPhase
         @Param("otExterneId") Long otExterneId,
         @Param("phaseOtId") Long phaseOtId,
         @Param("excludedStatuts") Collection<StatutWO> excludedStatuts
+    );
+
+    /**
+     * Full assignment history for all PhaseOts on an OtExterne (active, completed, or replanified; excludes drafts still in Creation).
+     */
+    @Query(
+        "select new com.gpm.operations.service.dto.OtExternePhaseHistoryDTO(" +
+        "wpo.id, wpo.phaseOtId, wo.id, wo.identifiantUnique, wo.statut, wpo.replanifiee, " +
+        "coalesce(wpo.dateAffectation, wo.createdAt), wpo.dateReplanification) " +
+        "from WorkOrderPhaseOt wpo, WorkOrder wo " +
+        "where wpo.workOrderId = wo.id " +
+        "and wpo.otExterneId = :otExterneId " +
+        "and wo.statut <> :creationStatut " +
+        "and (wo.statut <> :annuleStatut or wpo.replanifiee = true) " +
+        "order by coalesce(wpo.dateAffectation, wo.createdAt) desc, wpo.id desc"
+    )
+    List<OtExternePhaseHistoryDTO> findPhaseHistoryByOtExterneId(
+        @Param("otExterneId") Long otExterneId,
+        @Param("creationStatut") StatutWO creationStatut,
+        @Param("annuleStatut") StatutWO annuleStatut
     );
 }

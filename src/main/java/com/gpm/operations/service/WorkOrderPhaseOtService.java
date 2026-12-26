@@ -8,14 +8,18 @@ import com.gpm.operations.repository.WorkOrderPhaseOtRepository;
 import com.gpm.operations.repository.WorkOrderRepository;
 import com.gpm.operations.security.AuthoritiesConstants;
 import com.gpm.operations.security.SecurityUtils;
+import com.gpm.operations.service.dto.OtExternePhaseHistoryDTO;
 import com.gpm.operations.service.dto.OtExternePhaseLockDTO;
 import com.gpm.operations.service.dto.WorkOrderPhaseOtDTO;
 import com.gpm.operations.service.mapper.WorkOrderPhaseOtMapper;
 import com.gpm.operations.web.rest.errors.BadRequestAlertException;
+import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -101,6 +105,18 @@ public class WorkOrderPhaseOtService {
     }
 
     /**
+     * Return assignment history (WorkOrders + dates) per PhaseOt for a given OtExterne.
+     */
+    @Transactional(readOnly = true)
+    public List<OtExternePhaseHistoryDTO> findPhaseHistoryByOtExterne(Long otExterneId) {
+        log.debug("Request to get phase history for otExterne : {}", otExterneId);
+        if (otExterneId == null) {
+            return List.of();
+        }
+        return workOrderPhaseOtRepository.findPhaseHistoryByOtExterneId(otExterneId, StatutWO.Creation, StatutWO.Annule);
+    }
+
+    /**
      * Mark the active WorkOrderPhaseOt lock(s) on (otExterneId, phaseOtId) as replanifiee = true
      * so the PhaseOt becomes available again for another WorkOrder, while keeping history on the previous WorkOrder.
      */
@@ -125,14 +141,38 @@ public class WorkOrderPhaseOtService {
             );
         }
 
+        ZonedDateTime now = ZonedDateTime.now();
         for (WorkOrderPhaseOt link : lockingLinks) {
             link.setReplanifiee(Boolean.TRUE);
+            link.setDateReplanification(now);
         }
         workOrderPhaseOtRepository.saveAll(lockingLinks);
     }
 
     /**
-     * Replace all PhaseOt links for a WorkOrder while preserving the replanifiee flag on previously replanified links.
+     * Stamp dateAffectation when a WorkOrder leaves Creation into an active status.
+     */
+    public void markAffectationDatesOnActivation(Long workOrderId) {
+        if (workOrderId == null) {
+            return;
+        }
+        List<WorkOrderPhaseOt> links = workOrderPhaseOtRepository
+            .findByWorkOrderId(workOrderId)
+            .stream()
+            .filter(link -> !Boolean.TRUE.equals(link.getReplanifiee()))
+            .collect(Collectors.toList());
+        if (links.isEmpty()) {
+            return;
+        }
+        ZonedDateTime now = ZonedDateTime.now();
+        for (WorkOrderPhaseOt link : links) {
+            link.setDateAffectation(now);
+        }
+        workOrderPhaseOtRepository.saveAll(links);
+    }
+
+    /**
+     * Replace all PhaseOt links for a WorkOrder while preserving replanifiee / dates on existing links.
      */
     public List<WorkOrderPhaseOtDTO> replaceForWorkOrder(Long workOrderId, Long otExterneId, List<Long> phaseOtIds) {
         log.debug("Request to replace WorkOrderPhaseOts for workOrder : {}, otExterne : {}, phases : {}", workOrderId, otExterneId, phaseOtIds);
@@ -147,15 +187,14 @@ public class WorkOrderPhaseOtService {
             ? Collections.emptyList()
             : phaseOtIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
 
-        Set<Long> alreadyReplanifiedPhaseIds = effectiveOtExterneId == null
-            ? Collections.emptySet()
-            : workOrderPhaseOtRepository
-                .findByWorkOrderId(workOrderId)
-                .stream()
-                .filter(link -> Boolean.TRUE.equals(link.getReplanifiee()) && effectiveOtExterneId.equals(link.getOtExterneId()))
-                .map(WorkOrderPhaseOt::getPhaseOtId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        Map<Long, WorkOrderPhaseOt> existingByPhaseId = new HashMap<>();
+        if (effectiveOtExterneId != null) {
+            for (WorkOrderPhaseOt existing : workOrderPhaseOtRepository.findByWorkOrderId(workOrderId)) {
+                if (effectiveOtExterneId.equals(existing.getOtExterneId()) && existing.getPhaseOtId() != null) {
+                    existingByPhaseId.putIfAbsent(existing.getPhaseOtId(), existing);
+                }
+            }
+        }
 
         workOrderPhaseOtRepository.deleteByWorkOrderId(workOrderId);
         workOrderPhaseOtRepository.flush();
@@ -166,22 +205,32 @@ public class WorkOrderPhaseOtService {
 
         List<Long> activePhaseIdsToCheck = distinctPhaseIds
             .stream()
-            .filter(id -> !alreadyReplanifiedPhaseIds.contains(id))
+            .filter(id -> {
+                WorkOrderPhaseOt prev = existingByPhaseId.get(id);
+                return prev == null || !Boolean.TRUE.equals(prev.getReplanifiee());
+            })
             .collect(Collectors.toList());
 
         if (!activePhaseIdsToCheck.isEmpty()) {
             assertPhasesAvailable(effectiveOtExterneId, activePhaseIdsToCheck, workOrderId);
         }
 
+        ZonedDateTime now = ZonedDateTime.now();
         List<WorkOrderPhaseOt> entities = distinctPhaseIds
             .stream()
-            .map(phaseId ->
-                new WorkOrderPhaseOt()
+            .map(phaseId -> {
+                WorkOrderPhaseOt prev = existingByPhaseId.get(phaseId);
+                boolean replanifiee = prev != null && Boolean.TRUE.equals(prev.getReplanifiee());
+                ZonedDateTime dateAffectation = prev != null && prev.getDateAffectation() != null ? prev.getDateAffectation() : now;
+                ZonedDateTime dateReplanification = replanifiee ? prev.getDateReplanification() : null;
+                return new WorkOrderPhaseOt()
                     .workOrderId(workOrderId)
                     .otExterneId(effectiveOtExterneId)
                     .phaseOtId(phaseId)
-                    .replanifiee(alreadyReplanifiedPhaseIds.contains(phaseId))
-            )
+                    .replanifiee(replanifiee)
+                    .dateAffectation(dateAffectation)
+                    .dateReplanification(dateReplanification);
+            })
             .collect(Collectors.toCollection(LinkedList::new));
 
         return workOrderPhaseOtRepository

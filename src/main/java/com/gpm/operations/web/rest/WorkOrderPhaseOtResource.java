@@ -1,6 +1,7 @@
 package com.gpm.operations.web.rest;
 
 import com.gpm.operations.service.WorkOrderPhaseOtService;
+import com.gpm.operations.service.dto.OtExternePhaseHistoryDTO;
 import com.gpm.operations.service.dto.OtExternePhaseLockDTO;
 import com.gpm.operations.service.dto.WorkOrderPhaseOtDTO;
 import com.gpm.operations.service.dto.WorkOrderPhaseOtReplaceDTO;
@@ -65,6 +66,15 @@ public class WorkOrderPhaseOtResource {
     public List<OtExternePhaseLockDTO> getPhaseLocksByOtExterne(@PathVariable Long otExterneId) {
         log.debug("REST request to get PhaseOt locks for otExterne : {}", otExterneId);
         return workOrderPhaseOtService.findPhaseLocksByOtExterne(otExterneId);
+    }
+
+    /**
+     * {@code GET /work-order-phase-ots/by-ot-externe/:otExterneId/history} : get assignment history per PhaseOt for an OtExterne.
+     */
+    @GetMapping("/work-order-phase-ots/by-ot-externe/{otExterneId}/history")
+    public List<OtExternePhaseHistoryDTO> getPhaseHistoryByOtExterne(@PathVariable Long otExterneId) {
+        log.debug("REST request to get PhaseOt history for otExterne : {}", otExterneId);
+        return workOrderPhaseOtService.findPhaseHistoryByOtExterne(otExterneId);
     }
 
     /**

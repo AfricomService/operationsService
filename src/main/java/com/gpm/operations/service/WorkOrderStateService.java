@@ -331,6 +331,9 @@ public class WorkOrderStateService {
 
             if (newState != StatutWO.Creation && newState != StatutWO.Annule) {
                 workOrderPhaseOtService.assertWorkOrderPhasesAvailableForActivation(workOrder);
+                if (previousState == StatutWO.Creation) {
+                    workOrderPhaseOtService.markAffectationDatesOnActivation(workOrder.getId());
+                }
             }
 
             workOrder.setStatut(newState);

@@ -1,6 +1,7 @@
 package com.gpm.operations.service.dto;
 
 import java.io.Serializable;
+import java.time.ZonedDateTime;
 import java.util.Objects;
 
 /**
@@ -17,6 +18,10 @@ public class WorkOrderPhaseOtDTO implements Serializable {
     private Long phaseOtId;
 
     private Boolean replanifiee;
+
+    private ZonedDateTime dateAffectation;
+
+    private ZonedDateTime dateReplanification;
 
     public Long getId() {
         return id;
@@ -58,6 +63,22 @@ public class WorkOrderPhaseOtDTO implements Serializable {
         this.replanifiee = replanifiee;
     }
 
+    public ZonedDateTime getDateAffectation() {
+        return dateAffectation;
+    }
+
+    public void setDateAffectation(ZonedDateTime dateAffectation) {
+        this.dateAffectation = dateAffectation;
+    }
+
+    public ZonedDateTime getDateReplanification() {
+        return dateReplanification;
+    }
+
+    public void setDateReplanification(ZonedDateTime dateReplanification) {
+        this.dateReplanification = dateReplanification;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -92,6 +113,10 @@ public class WorkOrderPhaseOtDTO implements Serializable {
             getPhaseOtId() +
             ", replanifiee=" +
             getReplanifiee() +
+            ", dateAffectation=" +
+            getDateAffectation() +
+            ", dateReplanification=" +
+            getDateReplanification() +
             "}"
         );
     }
